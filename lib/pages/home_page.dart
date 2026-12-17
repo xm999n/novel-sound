@@ -15,7 +15,6 @@ import '../services/theme_package.dart';
 import '../services/book_open_preferences.dart';
 import '../services/chapter_cache_store.dart';
 import '../services/desktop_platform.dart';
-import '../services/drama_feature_preferences.dart';
 import '../services/frame_stats.dart';
 import '../services/shell_visibility.dart';
 import '../services/home_continue_preferences.dart';
@@ -67,9 +66,9 @@ import 'home_provider.dart';
 /// 流尾 / 加载中 / 重试
 /// ```
 ///
-/// 「推荐」只画书：上游的卡片流是混排（短剧、漫剧、听书都夹在里面），这里按
-/// 当前分类的种类过滤，其余媒介留在各自分类里。上游的其余区块仍然按
-/// `show_type` 分发（见 [HomeCellRenderers]），没登记的类型不会让页面变空。
+/// 「推荐」只画书：上游的卡片流里混着听书等其它媒介，这里按当前分类的种类
+/// 过滤，其余媒介留在各自分类里。上游的其余区块仍然按 `show_type` 分发
+/// （见 [HomeCellRenderers]），没登记的类型不会让页面变空。
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({
     super.key,
@@ -202,7 +201,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-    DramaFeaturePreferences.instance.enabled.addListener(_onDramaChanged);
     final store = LibraryStore.instance;
     if (store.isInitialized) {
       _historyListenable = store.historyListenable
@@ -219,17 +217,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(homeProvider.notifier).load();
     });
-  }
-
-  void _onDramaChanged() {
-    _tabProgress.value = 0;
-    _blocksBody = null;
-    _onLocalDataChanged();
-    final index = ref.read(homeProvider).tabIndex;
-    if (index < homeCategories.length &&
-        !DramaFeaturePreferences.allowsLabel(homeCategories[index].label)) {
-      _selectTab(0);
-    }
   }
 
   void _onLocalDataChanged() {
@@ -305,7 +292,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     for (final controller in _tabScrolls.values) {
       controller.dispose();
     }
-    DramaFeaturePreferences.instance.enabled.removeListener(_onDramaChanged);
     _tabProgress.dispose();
     super.dispose();
   }
@@ -385,11 +371,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     return owner == state.tabIndex ? cells : const [];
   }
 
-  /// 顶栏分类：固定用本地七分类（推荐/小说/短剧/漫剧/漫画/听书/短篇）。
+  /// 顶栏分类：固定用本地五分类（推荐/小说/漫画/听书/短篇）。
   ///
-  /// 2026-10-24 用户决定回退服务端 11 项方案——服务端表没有「短剧/漫剧」，
-  /// 跨媒介入口只能本地给；点击身份由 `homeProvider` 的 `usesLocalTabs`
-  /// 本地表驱动，与这里的下标一一对应。
+  /// 点击身份由 `homeProvider` 的 `usesLocalTabs` 本地表驱动，与这里的下标
+  /// 一一对应。
   List<HomeCategory> _categoriesOf(HomeState state) => homeCategories;
 
   @override
@@ -398,18 +383,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     _tabStates[state.tabIndex] = state;
     _scheduleExternalSync();
     final palette = HomePalette.of(context);
-    final allCategories = _categoriesOf(state);
-    final visibleTabs = [
-      for (var i = 0; i < allCategories.length; i++)
-        if (DramaFeaturePreferences.allowsLabel(allCategories[i].label)) i,
-    ];
-    final categories = [for (final index in visibleTabs) allCategories[index]];
-    final selected = visibleTabs
-        .indexOf(state.tabIndex)
-        .clamp(0, visibleTabs.length - 1);
+    final categories = _categoriesOf(state);
+    final selected = state.tabIndex.clamp(0, categories.length - 1);
     void selectVisible(int index) {
-      if (index >= 0 && index < visibleTabs.length) {
-        _selectTab(visibleTabs[index]);
+      if (index >= 0 && index < categories.length) {
+        _selectTab(index);
       }
     }
 
@@ -509,7 +487,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                         onCategory: _openCategory,
                       ),
                     const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: BookSourceSwitcherChip(),
@@ -579,7 +557,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                   }
                                 },
                                 pageBuilder: (context, target) => _buildTabPage(
-                                  visibleTabs[target],
+                                  target,
                                   gridWidth,
                                   textScale,
                                 ),
@@ -845,9 +823,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final entries = <MediaItem>[];
     final seen = <String>{};
     var rendered = false;
-    for (final original in cells) {
-      final cell = _visibleCell(original);
-      if (cell == null) continue;
+    for (final cell in cells) {
       // 只有真拿到 widget 才算处理过。handles() 为真但 build() 返回 null 时
       // 要落到 card 分支，否则这个块会被静默跳过。
       final custom = HomeCellRenderers.handles(cell.showType)
@@ -860,8 +836,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
       if (!isHomeGridBlock(cell)) continue;
       for (final item in homeCellEntries(cell)) {
-        // 以书为主：推荐页的卡片流里混着短剧、漫画和听书，这里只留当前
-        // 分类的书；其余媒介在自己的分类里出现。
+        // 以书为主：推荐页的卡片流里混着漫画和听书，这里只留当前分类的书；
+        // 其余媒介在自己的分类里出现。
         if (item.kind != kind) continue;
         final key = '${item.kind}:${item.id}';
         // 主视觉已经在上面独占一张卡，网格里不再重复。
@@ -873,14 +849,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       // 多个卡片流合并成一个网格：首页只保留一个「为你推荐」段落，块与块
       // 之间的边界对读书的人没有意义。
       //
-      // 只有网格前面还有别的块时才加分区头：短剧/漫剧/漫画/听书这些分类
-      // 没有排行榜，网格就是第一段，再顶着分类名（「短剧」）当标题，等于把
-      // 顶栏已经选中的标签又念了一遍。推荐页（tab 0）保留「为你推荐」。
+      // 只有网格前面还有别的块时才加分区头：漫画/听书这些分类没有排行榜，
+      // 网格就是第一段，再顶着分类名当标题，等于把顶栏已经选中的标签又念了
+      // 一遍。推荐页（tab 0）保留「为你推荐」。
       if (slivers.isNotEmpty || state.tabIndex == 0) {
         slivers.add(SliverToBoxAdapter(child: _gridHeader(state)));
       } else {
         // 没有分区头时网格直接顶在标签条下面：选中背景块的底边会和第一行
-        // 封面贴在一起。用一段留白替掉被去掉的分区头位置（与短剧页同一档）。
+        // 封面贴在一起。用一段留白替掉被去掉的分区头位置。
         slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 16)));
       }
       slivers.add(_gridBody(entries, gridWidth));
@@ -1118,33 +1094,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     ];
   }
 
-  HomeCell? _visibleCell(HomeCell cell) {
-    if (DramaFeaturePreferences.visible) return cell;
-    if (!DramaFeaturePreferences.allowsLabel(cell.name)) return null;
-    final items = cell.items
-        .where((item) => DramaFeaturePreferences.allowsKind(item.kind))
-        .toList();
-    final children = [for (final child in cell.children) ?_visibleCell(child)];
-    if (cell.showType != kHomeCellRank &&
-        !cell.isEmpty &&
-        items.isEmpty &&
-        children.every((child) => child.isEmpty)) {
-      return null;
-    }
-    return HomeCell(
-      id: cell.id,
-      name: cell.name,
-      showType: cell.showType,
-      style: cell.style,
-      extra: cell.extra,
-      items: items,
-      children: children,
-      url: cell.url,
-    );
-  }
-
   void _openItem(MediaItem item) {
-    if (!DramaFeaturePreferences.allowsKind(item.kind)) return;
     openBookDetail(context, item);
   }
 

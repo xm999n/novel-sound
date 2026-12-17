@@ -16,7 +16,7 @@ import 'home_tab_bar.dart' show HomeCategory, homeCategories;
 /// 视野（横滑切到屏外的分类也能看见），标签总宽不足一屏时整组居中。视觉
 /// （预留选中宽、下划线、eink 描边）与点按契约保持不变。
 class ClassicHomeTabBar extends StatefulWidget {
-  static const double barHeight = 40;
+  static const double barHeight = 32;
 
   /// 标签条下缘到内容的留白。
   ///
@@ -39,7 +39,7 @@ class ClassicHomeTabBar extends StatefulWidget {
   static const double indicatorRadius = 2;
 
   /// 指示条相对内容区底部留白（与原来标签内 Column 的 5px 间隔接近）。
-  static const double indicatorBottomGap = 6;
+  static const double indicatorBottomGap = 3;
 
   /// 指示条滑动的时长，对齐 Material 的 kTabScrollDuration。
   ///
@@ -62,6 +62,7 @@ class ClassicHomeTabBar extends StatefulWidget {
   /// offset itself; this is the channel that hands it over. When it is null
   /// the bar falls back to its own tap animation.
   final double? progress;
+  final List<Key?>? tabKeys;
 
   const ClassicHomeTabBar({
     super.key,
@@ -69,6 +70,7 @@ class ClassicHomeTabBar extends StatefulWidget {
     required this.onSelect,
     this.categories = homeCategories,
     this.progress,
+    this.tabKeys,
   });
 
   @override
@@ -217,7 +219,7 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
           maxLines: 1,
         )..layout();
         widths.add(painter.width + pad * 2);
-        if (painter.height + 20 > rowHeight) rowHeight = painter.height + 20;
+        if (painter.height + 12 > rowHeight) rowHeight = painter.height + 12;
         painter.dispose();
       }
       _widths = widths;
@@ -270,9 +272,9 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
                           left:
                               _tabCentre(_floatingPosition()) -
                               _selectedBlockWidth() / 2,
-                          top: palette.isMinimal ? 4 : 0,
+                          top: palette.isMinimal ? 3 : 0,
                           width: _selectedBlockWidth(),
-                          height: palette.isMinimal ? rowHeight - 8 : rowHeight,
+                          height: palette.isMinimal ? rowHeight - 6 : rowHeight,
                           duration: indicatorDuration,
                           curve: Curves.easeOutCubic,
                           child: IgnorePointer(
@@ -432,7 +434,9 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
       excludeSemantics: true,
       onTap: () => widget.onSelect(index),
       child: GestureDetector(
-        key: ValueKey('home_category_$index'),
+        key: (widget.tabKeys != null && index < widget.tabKeys!.length)
+            ? widget.tabKeys![index]
+            : ValueKey('home_category_$index'),
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onSelect(index),
         child: SizedBox(

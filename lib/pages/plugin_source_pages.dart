@@ -407,6 +407,10 @@ class _PluginSourceHomeBodyState extends State<PluginSourceHomeBody> {
       categories: [
         for (final ch in kPluginMediaChannels) HomeCategory(ch.label),
       ],
+      tabKeys: [
+        for (final ch in kPluginMediaChannels)
+          ValueKey('plugin_media_channel_${ch.id}'),
+      ],
     );
   }
 

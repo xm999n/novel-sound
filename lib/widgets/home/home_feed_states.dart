@@ -111,9 +111,8 @@ class HomeStateView extends StatelessWidget {
 }
 
 /// The two states a recommendation feed can be in when it has no cards to
-/// show. They were private to [HomePage] until the 短剧 destination needed the
-/// same two; the copy is a parameter because "换个分类" is advice the home
-/// page can give and a channel-locked page cannot.
+/// show. The copy is a parameter because "换个分类" is advice the home
+/// page can give while another feed may prefer different wording.
 
 /// A loaded feed that ended up empty.
 class HomeFeedEmpty extends StatelessWidget {
@@ -269,8 +268,8 @@ class HomeFeedError extends StatelessWidget {
 ///
 /// 冷启动首载铺 `HomeSkeleton`（官方 `alx.xml` 的 `SkeletonLayout`），但横滑
 /// 切到一个还没进过的分类时，满屏脉冲骨架会被读成「整页重新加载了」——搜
-/// 索行和分类条也会跟着回来。这里对齐短剧页切频道的观感：一段安静的提示，
-/// 顶栏、分类条、滚动位置都留在原地。
+/// 索行和分类条也会跟着回来。这里只给一段安静的提示，顶栏、分类条、滚动
+/// 位置都留在原地。
 class HomeFeedLoading extends StatelessWidget {
   const HomeFeedLoading({super.key, this.message = '正在刷新内容'});
 

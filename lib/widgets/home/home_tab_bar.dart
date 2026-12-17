@@ -13,19 +13,17 @@ class HomeCategory {
 const homeCategories = [
   HomeCategory('推荐'),
   HomeCategory('小说'),
-  HomeCategory('短剧'),
-  HomeCategory('漫剧'),
   HomeCategory('漫画'),
   HomeCategory('听书'),
   HomeCategory('短篇'),
 ];
 
-/// 七个媒介分类固定在顶部；保留名称和下划线，不再重复分区的编号层级。
+/// 五个媒介分类固定在顶部；保留名称和下划线，不再重复分区的编号层级。
 class HomeTabBar extends StatelessWidget {
   static const double sidePadding = 16;
   static const double tabSpacing = 22;
-  static const double selectedSize = 15;
-  static const double unselectedSize = 15;
+  static const double selectedSize = 14;
+  static const double unselectedSize = 14;
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
@@ -38,6 +36,7 @@ class HomeTabBar extends StatelessWidget {
   /// 每个标签自己带一条下划线，横滑时不做跟手位移，这里仅透传、不参与布局。
   final double? progress;
   final bool showBottomBorder;
+  final List<Key?>? tabKeys;
 
   const HomeTabBar({
     super.key,
@@ -46,6 +45,7 @@ class HomeTabBar extends StatelessWidget {
     this.categories = homeCategories,
     this.progress,
     this.showBottomBorder = true,
+    this.tabKeys,
   });
 
   @override
@@ -56,6 +56,7 @@ class HomeTabBar extends StatelessWidget {
         onSelect: onSelect,
         categories: categories,
         progress: progress,
+        tabKeys: tabKeys,
       );
     }
     final palette = HomePalette.of(context);
@@ -91,14 +92,16 @@ class HomeTabBar extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: HomePressable(
-        key: ValueKey('home_category_$index'),
+        key: (tabKeys != null && index < tabKeys!.length)
+            ? tabKeys![index]
+            : ValueKey('home_category_$index'),
         onTap: () => onSelect(index),
         borderRadius: BorderRadius.zero,
         // Stack follows the label width inside the horizontal scroll view.
         child: Stack(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: AnimatedDefaultTextStyle(
                 duration: duration,
                 curve: Curves.easeOutCubic,

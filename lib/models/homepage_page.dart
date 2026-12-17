@@ -23,9 +23,7 @@ class HomepagePage {
   ///
   /// 官方书城顶部的 tab 条不是写死的：`tab_item` 里每一条就是一个 tab，
   /// 名字取服务端的 `title`、身份取 `tab_type`（官方 `BaseBookMallFragment`
-  /// 的 `f()` 返回 `getTabType()`，`n()` 返回 `getTabName()`）。本地此前硬编码
-  /// 了 6 个跨媒介分类，既缺官方实际下发的「经典/知识/短篇/新书/商城」，
-  /// 又编了一个服务端根本没有的「漫剧」，所以顶栏怎么调都不像官方。
+  /// 的 `f()` 返回 `getTabType()`，`n()` 返回 `getTabName()`）。
   ///
   /// 空表示这次响应没带 `tab_item`（老后端或非首页接口），调用方应退回
   /// 本地兜底表。
@@ -44,8 +42,7 @@ class HomepagePage {
 
   /// 响应是否被限定到单个分类（带了 `tab_item` 分类表）。
   ///
-  /// 为 false 时 [answeredTabType] 没有意义：调用方无从判断声明归属（老后端、
-  /// 视频第二段 `cell/change`）。第二段由调用方按构造事实自己标注归属；
+  /// 为 false 时 [answeredTabType] 没有意义：调用方无从判断声明归属（老后端）。
   /// 没带分类表的首页响应还会再过一道「区块族与分类轴是否匹配」的检查（见
   /// `HomeNotifier._answersTab`）——只带推荐那一族区块的载荷入不了别的分类。
   final bool tabScoped;

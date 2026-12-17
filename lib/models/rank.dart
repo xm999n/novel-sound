@@ -27,13 +27,6 @@ class RankTab {
 
   bool get isEmpty => name.isEmpty;
 
-  /// Short-drama and manju boards follow the upstream naming; their entries
-  /// are series, not books, so the novel sub-categories do not apply.
-  bool get isDrama => isDramaName(name);
-
-  static bool isDramaName(String name) =>
-      name.contains('短剧') || name.contains('漫剧');
-
   /// Legacy upstream board labels for removed catalogues.
   static bool isRemovedBoardName(String name) =>
       name.contains(String.fromCharCode(0x77ed)) ||

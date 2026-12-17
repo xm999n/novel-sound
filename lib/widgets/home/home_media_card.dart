@@ -13,16 +13,12 @@ import 'home_design.dart';
 import '../shelf/shelf_cover_image.dart' show applyThemeCoverStyle;
 
 String homeKindLabel(String kind) => switch (kind) {
-  'video' => '短剧',
-  'manju' => '漫剧',
   'manga' => '漫画',
   'audio' => '听书',
   _ => '小说',
 };
 
 IconData homeKindIcon(String kind) => switch (kind) {
-  'video' => LucideIcons.clapperboard,
-  'manju' => LucideIcons.film,
   'manga' => LucideIcons.image,
   'audio' => LucideIcons.headphones,
   _ => LucideIcons.book_open,
@@ -41,11 +37,8 @@ class StoryCover extends StatelessWidget {
   /// How the poster fills its box.
   ///
   /// `cover` is the default: the grid cell itself is a tall 5:7 card, so
-  /// cropping a little is fine. A desktop feed card is a landscape window
-  /// instead — the same 9:16 poster laid out by width overflows several
-  /// times, leaving only the top slice visible. Pass [BoxFit.contain] there
-  /// so the whole poster fits (letterboxed black, matching the desktop
-  /// video's `VideoFit.contain`).
+  /// cropping a little is fine. Callers that need the whole poster visible
+  /// pass [BoxFit.contain] (letterboxed black).
   final BoxFit fit;
 
   const StoryCover({
@@ -124,8 +117,6 @@ class _CoverArtwork extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final colors = switch (item.kind) {
-      'video' => [const Color(0xFF734740), const Color(0xFF242428)],
-      'manju' => [const Color(0xFF8B557E), const Color(0xFF35283D)],
       'manga' => [const Color(0xFF6F6887), const Color(0xFF343349)],
       'audio' => [const Color(0xFF426C78), const Color(0xFF233B42)],
       _ => [const Color(0xFF6A7964), const Color(0xFF293C35)],
@@ -268,32 +259,6 @@ class HomeMediaCard extends StatelessWidget {
                               key: const Key('home_card_tag'),
                               label: tag.text,
                               colors: tag.colorsFor(dark: palette.dark),
-                            ),
-                          ),
-                        ),
-                      if (item.ep.isNotEmpty && isVideoKind(item.kind))
-                        Positioned(
-                          left: 8,
-                          right: 8,
-                          bottom: 8,
-                          child: Align(
-                            alignment: Alignment.bottomRight,
-                            child: Text(
-                              item.ep,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                height: 1.2,
-                                fontWeight: FontWeight.w600,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0xCC000000),
-                                    blurRadius: 2,
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
                         ),
