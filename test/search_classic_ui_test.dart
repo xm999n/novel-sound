@@ -95,7 +95,7 @@ void main() {
   });
 
   testWidgets(
-    'classic search places the compact default source switcher in its top row',
+    'classic search embeds the compact default source switcher inside the search bar and collapses filters initially',
     (tester) async {
       await tester.pumpWidget(
         _host(
@@ -113,7 +113,7 @@ void main() {
       final searchBar = find.byKey(const ValueKey('expanded-search-bar'));
       expect(source, findsOneWidget);
       expect(find.text('默认书源'), findsNothing);
-      expect(tester.getSize(source), const Size(44, 44));
+      expect(find.descendant(of: searchBar, matching: source), findsOneWidget);
       expect(
         find.descendant(
           of: source,
@@ -131,13 +131,23 @@ void main() {
 
       final sourceRect = tester.getRect(source);
       final searchRect = tester.getRect(searchBar);
-      expect(searchRect.left - sourceRect.right, 8);
+      expect(sourceRect.left, greaterThanOrEqualTo(searchRect.left));
+      expect(sourceRect.right, lessThan(searchRect.right));
       expect(sourceRect.center.dy, closeTo(searchRect.center.dy, 0.5));
       expect(searchRect.height, HomeHero.searchBarHeight);
       final searchDecoration =
           tester.widget<Container>(searchBar).decoration! as BoxDecoration;
       final border = searchDecoration.border! as Border;
       expect(border.top.width, 0.8);
+
+      // 初始页默认收起评分/状态/字数筛选，只保留合并的「筛选」入口与视图切换。
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byKey(const Key('search-filter-toggle')), findsOneWidget);
+      expect(find.byKey(const Key('search-filter-panel')), findsNothing);
+      expect(find.text('评分不限'), findsNothing);
+      expect(find.text('状态不限'), findsNothing);
+      expect(find.text('字数不限'), findsNothing);
+      expect(find.byKey(const Key('search-layout-toggle')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -229,7 +239,7 @@ void main() {
       final searchBar = find.byKey(const ValueKey('expanded-search-bar'));
       expect(find.byType(BackButton), findsOneWidget);
       expect(source, findsOneWidget);
-      expect(tester.getSize(source).width, 88);
+      expect(tester.getSize(source).width, lessThanOrEqualTo(90));
       final sourceLabel = find.text(sourceName);
       expect(
         tester.renderObject<RenderParagraph>(sourceLabel).didExceedMaxLines,
@@ -719,6 +729,158 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets(
+    'classic merged filter panel filters by score, status and words and collapses to active chips',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          AppThemeStyle.classic,
+          SearchPage(
+            initialQuery: '作品',
+            searchLoader: _loader((query, {required tabType, required offset}) {
+              return [
+                SearchTab(
+                  title: '综合',
+                  items: [
+                    _item(
+                      'match',
+                      '高分完结长篇',
+                      score: 9.4,
+                      creationStatus: 0,
+                      wordNumber: 1500000,
+                    ),
+                    _item(
+                      'serial',
+                      '高分连载中篇',
+                      score: 9.2,
+                      creationStatus: 1,
+                      wordNumber: 500000,
+                    ),
+                    _item(
+                      'low',
+                      '低分完结短篇',
+                      score: 7.8,
+                      creationStatus: 0,
+                      wordNumber: 200000,
+                    ),
+                  ],
+                  hasMore: false,
+                ),
+              ];
+            }),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-filter-panel')), findsNothing);
+      expect(find.text('高分完结长篇'), findsOneWidget);
+      expect(find.text('高分连载中篇'), findsOneWidget);
+      expect(find.text('低分完结短篇'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('search-filter-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-filter-panel')), findsOneWidget);
+
+      await tester.tap(find.text('9 分及以上'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('已完结'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('100–300 万字'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('筛选 · 3'), findsOneWidget);
+      expect(find.text('高分完结长篇'), findsOneWidget);
+      expect(find.text('高分连载中篇'), findsNothing);
+      expect(find.text('低分完结短篇'), findsNothing);
+
+      // 收起后单行展示可移除的已选摘要胶囊。
+      await tester.tap(find.byKey(const Key('search-filter-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-filter-panel')), findsNothing);
+      expect(
+        find.byKey(const Key('search-active-filter-score')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('search-active-filter-status')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('search-active-filter-words')),
+        findsOneWidget,
+      );
+
+      // 点单个已选胶囊移除字数筛选。
+      await tester.tap(find.byKey(const Key('search-active-filter-words')));
+      await tester.pumpAndSettle();
+      expect(find.text('筛选 · 2'), findsOneWidget);
+      expect(find.byKey(const Key('search-active-filter-words')), findsNothing);
+
+      // 展开后一键重置所有筛选。
+      await tester.tap(find.byKey(const Key('search-filter-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('search-filter-reset')));
+      await tester.pumpAndSettle();
+      expect(find.text('筛选'), findsOneWidget);
+      expect(find.text('高分完结长篇'), findsOneWidget);
+      expect(find.text('高分连载中篇'), findsOneWidget);
+      expect(find.text('低分完结短篇'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'classic search top area stays clean without overflow in dark mode, RTL and 1.5x text scale',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: direction,
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 780),
+                  textScaler: TextScaler.linear(1.5),
+                ),
+                child: AppUiHost(
+                  store: _store(AppThemeStyle.classic),
+                  brightness: brightness,
+                  home: Directionality(
+                    textDirection: direction,
+                    child: SearchPage(
+                      key: ValueKey((brightness, direction)),
+                      historyStore: _MemoryHistory(['修仙', '夜行司']),
+                      hotSearchLoader: () async => const HotSearch(
+                        entries: [HotSearchEntry(title: '热搜词', badge: '巅峰榜')],
+                      ),
+                      searchLoader: _loader(
+                        (query, {required tabType, required offset}) =>
+                            const [],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(ClassicSearchScopeBar), findsOneWidget);
+          expect(find.byKey(const Key('search-filter-toggle')), findsOneWidget);
+          expect(find.text('搜索历史'), findsOneWidget);
+          expect(find.text('热搜榜'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(find.byKey(const Key('search-filter-toggle')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('search-filter-panel')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
+
   testWidgets('archive search keeps the existing collection shell', (
     tester,
   ) async {
@@ -760,9 +922,16 @@ Widget _hostStore(AppThemeStyleStore store, Widget home) =>
     AppUiHost(store: store, home: home);
 
 Future<void> _selectClassicScore(WidgetTester tester, String label) async {
-  await tester.tap(find.byKey(const Key('search-minimum-score')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
+  if (find.byKey(const Key('search-filter-panel')).evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('search-filter-toggle')));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(
+    find.descendant(
+      of: find.byKey(const Key('search-filter-panel')),
+      matching: find.text(label),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -777,7 +946,13 @@ SearchPageLoader _loader(
     (query, {required int tabType, required int offset}) async =>
         body(query, tabType: tabType, offset: offset);
 
-MediaItem _item(String id, String title, {double? score}) => MediaItem(
+MediaItem _item(
+  String id,
+  String title, {
+  double? score,
+  int creationStatus = -1,
+  int wordNumber = 0,
+}) => MediaItem(
   id: id,
   title: title,
   cover: '',
@@ -786,6 +961,8 @@ MediaItem _item(String id, String title, {double? score}) => MediaItem(
   ep: '',
   kind: 'book',
   score: score,
+  creationStatus: creationStatus,
+  wordNumber: wordNumber,
 );
 
 Map<String, dynamic> _shuqiPayload(String title) => {

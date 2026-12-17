@@ -1,11 +1,17 @@
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/plugin_manager.dart';
 import 'plugin_novel_pages.dart';
 
+typedef PluginZipPicker =
+    Future<XFile?> Function({List<XTypeGroup> acceptedTypeGroups});
+
 class PluginManagerPage extends StatefulWidget {
-  const PluginManagerPage({super.key});
+  const PluginManagerPage({super.key, this.pickZipFile});
+
+  final PluginZipPicker? pickZipFile;
 
   @override
   State<PluginManagerPage> createState() => _PluginManagerPageState();
@@ -34,9 +40,41 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
 
   Future<void> _pickAndImportZip() async {
     const group = XTypeGroup(label: 'ZIP 插件包', extensions: ['zip']);
-    final file = await openFile(acceptedTypeGroups: [group]);
+    final XFile? file;
+    try {
+      file = await (widget.pickZipFile ?? openFile)(
+        acceptedTypeGroups: const [group],
+      );
+    } on MissingPluginException {
+      _reportPickerFailure('当前运行环境不支持系统文件选择器，请确认平台支持后重试。');
+      return;
+    } on PlatformException catch (e) {
+      final detail = e.message?.trim();
+      _reportPickerFailure(
+        detail != null && detail.isNotEmpty
+            ? '无法打开文件选择器：$detail'
+            : '无法打开文件选择器（可能缺少存储权限或系统服务异常），请重试。',
+      );
+      return;
+    } catch (e) {
+      _reportPickerFailure('无法打开文件选择器：$e');
+      return;
+    }
     if (file == null || !mounted) return;
     await _inspectAndConfirmInstall(file.path);
+  }
+
+  void _reportPickerFailure(String message) {
+    if (!mounted) return;
+    setState(() => _statusMessage = message);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: SnackBarAction(label: '重试', onPressed: _pickAndImportZip),
+        ),
+      );
   }
 
   Future<void> _inspectAndConfirmInstall(String zipPath) async {
@@ -281,6 +319,10 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
             MaterialBanner(
               content: Text(_statusMessage!),
               actions: [
+                TextButton(
+                  onPressed: _pickAndImportZip,
+                  child: const Text('重试导入'),
+                ),
                 TextButton(
                   onPressed: () => setState(() => _statusMessage = null),
                   child: const Text('知道了'),

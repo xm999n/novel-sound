@@ -8,8 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fqapp/pages/app_lock_settings_page.dart';
 import 'package:fqapp/services/app_lock_service.dart';
+import 'package:fqapp/services/app_theme_style.dart';
 import 'package:fqapp/services/secure_key_storage.dart';
 import 'package:fqapp/widgets/app_lock_gate.dart';
+import 'package:fqapp/widgets/settings/settings_widgets.dart';
+
+import 'support/app_ui_host.dart';
 
 void main() {
   setUp(() {
@@ -410,6 +414,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.status, AppLockStatus.disabled);
       expect(storage.values, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'AppLockSettingsPage clears the header without clipping the first card',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final storage = _MemorySecureStorage();
+      final service = _service(storage);
+      await service.load();
+
+      for (final style in [AppThemeStyle.classic, AppThemeStyle.archive]) {
+        final store = AppThemeStyleStore()..value = style;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              padding: EdgeInsets.only(top: 32, bottom: 24),
+            ),
+            child: AppUiHost(
+              store: store,
+              home: AppLockSettingsPage(service: service),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final cardRect = tester.getRect(find.byType(SettingsGroupCard));
+        final enableRect = tester.getRect(find.text('启用应用锁'));
+        final titleRect = tester.getRect(find.text('应用锁'));
+
+        expect(
+          cardRect.top,
+          greaterThan(titleRect.bottom),
+          reason: '$style: first card must sit completely below the header',
+        );
+        expect(
+          enableRect.top,
+          greaterThan(cardRect.top),
+          reason: '$style: 启用应用锁 row must not be clipped at top of card',
+        );
+        if (style == AppThemeStyle.classic) {
+          final appBarRect = tester.getRect(find.byType(AppBar));
+          expect(
+            cardRect.top,
+            greaterThanOrEqualTo(appBarRect.bottom),
+            reason: 'classic: first card must sit below the opaque AppBar',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 }

@@ -61,9 +61,25 @@ class AppLockService extends ChangeNotifier {
   AppLockStatus _status;
   _AppLockCredential? _credential;
   Future<void>? _loadFuture;
+  bool _pendingMarkerCleanup = false;
 
   AppLockStatus get status => _status;
   bool get isEnabled => _status == AppLockStatus.enabled;
+  bool get hasPendingMarkerCleanup => _pendingMarkerCleanup;
+
+  /// Retries clearing a stale `true` enrollment marker after secure storage
+  /// confirmed no credential is stored.
+  Future<bool> retryPendingMarkerCleanup() async {
+    if (!_pendingMarkerCleanup || _status != AppLockStatus.disabled) {
+      return !_pendingMarkerCleanup;
+    }
+    final cleared = await _writeEnabledMarker(false);
+    if (cleared) {
+      _pendingMarkerCleanup = false;
+      notifyListeners();
+    }
+    return cleared;
+  }
 
   /// Resolves startup state before the application content is mounted.
   /// Storage errors stay unavailable only when app lock may have been enabled.
@@ -71,6 +87,9 @@ class AppLockService extends ChangeNotifier {
     final pending = _loadFuture;
     if (pending != null) return pending;
     if (!retry && _status != AppLockStatus.loading) {
+      if (_status == AppLockStatus.disabled && _pendingMarkerCleanup) {
+        return retryPendingMarkerCleanup().then((_) {});
+      }
       return Future<void>.value();
     }
     _status = AppLockStatus.loading;
@@ -109,7 +128,12 @@ class AppLockService extends ChangeNotifier {
     if (stored == null) {
       _credential = null;
       _status = AppLockStatus.disabled;
-      if (enabledMarker != false) {
+      if (enabledMarker == true) {
+        final cleared = await _writeEnabledMarker(false);
+        _pendingMarkerCleanup = !cleared;
+      } else if (enabledMarker == false) {
+        _pendingMarkerCleanup = false;
+      } else {
         await _writeEnabledMarker(false);
       }
     } else {
@@ -120,6 +144,7 @@ class AppLockService extends ChangeNotifier {
         final markerPersisted =
             enabledMarker == true || await _writeEnabledMarker(true);
         if (markerPersisted) {
+          _pendingMarkerCleanup = false;
           _status = AppLockStatus.enabled;
         } else {
           _credential = null;
@@ -184,7 +209,7 @@ class AppLockService extends ChangeNotifier {
       return AppLockOperationResult.unavailable;
     }
     if (!await _writeEnabledMarker(true)) {
-      await _rollbackFailedEnrollment();
+      await _rollbackFailedEnrollment(markerWasWritten: false);
       return AppLockOperationResult.unavailable;
     }
 
@@ -193,11 +218,12 @@ class AppLockService extends ChangeNotifier {
           .read(_credentialKey)
           .timeout(storageTimeout);
       if (confirmed != encoded) {
-        await _refreshAfterWriteFailure(credential, encoded);
+        await _rollbackFailedEnrollment(markerWasWritten: true);
         return AppLockOperationResult.unavailable;
       }
       _credential = credential;
       _status = AppLockStatus.enabled;
+      _pendingMarkerCleanup = false;
       notifyListeners();
       return AppLockOperationResult.success;
     } catch (_) {
@@ -206,18 +232,35 @@ class AppLockService extends ChangeNotifier {
     }
   }
 
-  Future<void> _rollbackFailedEnrollment() async {
+  Future<void> _rollbackFailedEnrollment({
+    required bool markerWasWritten,
+  }) async {
     try {
       await _storage.delete(_credentialKey).timeout(storageTimeout);
       final remaining = await _storage
           .read(_credentialKey)
           .timeout(storageTimeout);
       if (remaining == null) {
-        _credential = null;
-        _status = AppLockStatus.disabled;
-        await _writeEnabledMarker(false);
-        notifyListeners();
-        return;
+        if (!markerWasWritten) {
+          final currentMarker = await _readEnabledMarker();
+          if (currentMarker != true) {
+            _credential = null;
+            _status = AppLockStatus.disabled;
+            notifyListeners();
+            return;
+          }
+        }
+        final cleared = await _writeEnabledMarker(false);
+        if (cleared) {
+          _pendingMarkerCleanup = false;
+          _credential = null;
+          _status = AppLockStatus.disabled;
+          notifyListeners();
+          return;
+        }
+        // A stale `true` marker could not be cleared and would lock out the
+        // next startup if secure storage fails; do not report a clean rollback.
+        _pendingMarkerCleanup = true;
       }
     } catch (_) {
       // The credential may still exist while the non-secret marker failed.
@@ -261,9 +304,33 @@ class AppLockService extends ChangeNotifier {
         await _refreshAfterWriteFailure(previous, previous.encode());
         return AppLockOperationResult.unavailable;
       }
+      final markerCleared = await _writeEnabledMarker(false);
+      if (!markerCleared) {
+        // Never claim disable succeeded while a stale `true` marker remains:
+        // restore the credential if possible so lock state stays consistent,
+        // otherwise stay unavailable rather than risking a surprise next-boot lockout.
+        try {
+          final encoded = previous.encode();
+          await _storage.write(_credentialKey, encoded).timeout(storageTimeout);
+          final restored = await _storage
+              .read(_credentialKey)
+              .timeout(storageTimeout);
+          if (restored == encoded) {
+            _credential = previous;
+            _status = AppLockStatus.enabled;
+            notifyListeners();
+            return AppLockOperationResult.unavailable;
+          }
+        } catch (_) {}
+        _pendingMarkerCleanup = true;
+        _credential = null;
+        _status = AppLockStatus.unavailable;
+        notifyListeners();
+        return AppLockOperationResult.unavailable;
+      }
+      _pendingMarkerCleanup = false;
       _credential = null;
       _status = AppLockStatus.disabled;
-      await _writeEnabledMarker(false);
       notifyListeners();
       return AppLockOperationResult.success;
     } catch (_) {

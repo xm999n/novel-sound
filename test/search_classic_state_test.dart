@@ -617,9 +617,16 @@ bool _isOnScreen(WidgetTester tester, String text) {
 }
 
 Future<void> _selectClassicScore(WidgetTester tester, String label) async {
-  await tester.tap(find.byKey(const Key('search-minimum-score')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
+  if (find.byKey(const Key('search-filter-panel')).evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('search-filter-toggle')));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(
+    find.descendant(
+      of: find.byKey(const Key('search-filter-panel')),
+      matching: find.text(label),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 

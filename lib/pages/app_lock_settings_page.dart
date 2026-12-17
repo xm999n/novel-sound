@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/app_lock_service.dart';
 import '../widgets/settings/settings_archive_page.dart';
 import '../widgets/settings/settings_widgets.dart';
+import '../widgets/wenku/wenku_ui.dart';
 
 class AppLockSettingsPage extends StatefulWidget {
   const AppLockSettingsPage({this.service, super.key});
@@ -261,50 +262,58 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
           AppLockStatus.enabled => '已启用；应用返回前需要验证密码',
           AppLockStatus.unavailable => '系统安全存储不可用，锁定状态未确认',
         };
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          children: [
-            SettingsGroupCard(
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: featurePadding(context),
               children: [
-                SettingsRow(
-                  icon: CupertinoIcons.lock_shield,
-                  iconTile: true,
-                  title: '应用锁状态',
-                  subtitle: subtitle,
+                SettingsGroupCard(
+                  children: [
+                    SettingsRow(
+                      icon: CupertinoIcons.lock_shield,
+                      iconTile: true,
+                      title: '应用锁状态',
+                      subtitle: subtitle,
+                    ),
+                    if (status == AppLockStatus.disabled)
+                      SettingsRow(
+                        key: const ValueKey('app-lock-enable-action'),
+                        icon: CupertinoIcons.lock,
+                        iconTile: true,
+                        title: '启用应用锁',
+                        subtitle: '设置并确认 6 位数字密码',
+                        onTap: _enable,
+                      )
+                    else if (enabled)
+                      SettingsRow(
+                        key: const ValueKey('app-lock-disable-action'),
+                        icon: CupertinoIcons.lock_open,
+                        iconTile: true,
+                        title: '停用应用锁',
+                        subtitle: '需要验证当前密码',
+                        onTap: _disable,
+                      )
+                    else
+                      SettingsRow(
+                        icon: CupertinoIcons.refresh,
+                        iconTile: true,
+                        title: '重试安全存储',
+                        onTap: () => _service.load(retry: true),
+                      ),
+                  ],
                 ),
-                if (status == AppLockStatus.disabled)
-                  SettingsRow(
-                    key: const ValueKey('app-lock-enable-action'),
-                    icon: CupertinoIcons.lock,
-                    iconTile: true,
-                    title: '启用应用锁',
-                    subtitle: '设置并确认 6 位数字密码',
-                    onTap: _enable,
-                  )
-                else if (enabled)
-                  SettingsRow(
-                    key: const ValueKey('app-lock-disable-action'),
-                    icon: CupertinoIcons.lock_open,
-                    iconTile: true,
-                    title: '停用应用锁',
-                    subtitle: '需要验证当前密码',
-                    onTap: _disable,
-                  )
-                else
-                  SettingsRow(
-                    icon: CupertinoIcons.refresh,
-                    iconTile: true,
-                    title: '重试安全存储',
-                    onTap: () => _service.load(retry: true),
+                const SizedBox(height: 12),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    '应用锁在冷启动和应用完全进入后台后生效。短暂的系统通知或窗口失焦不会触发锁定；取消设置不会保存密码。',
                   ),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: Text('应用锁在冷启动和应用完全进入后台后生效。短暂的系统通知或窗口失焦不会触发锁定；取消设置不会保存密码。'),
-            ),
-          ],
+          ),
         );
       },
     ),
