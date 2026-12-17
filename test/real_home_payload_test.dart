@@ -40,7 +40,6 @@ void main() {
     expect(titles, contains('推荐'));
     expect(titles, contains('小说'));
     expect(titles, contains('经典'));
-    expect(titles, isNot(contains('漫剧'))); // 服务端根本没有这个分类
     expect(bookstore, isNotNull);
 
     final cells = parseHomeCells(bookstore!);

@@ -30,7 +30,6 @@ void main() {
         builder: (context, value, _) => ShellDock(
           selectedIndex: 0,
           onSelected: (_) {},
-          overVideo: false,
           staticMaterial: false,
           animating: value,
         ),
@@ -40,7 +39,7 @@ void main() {
 
   for (final style in AppThemeStyle.values) {
     testWidgets(
-      'hidden drama keeps the library and profile destinations in $style',
+      'dock keeps the library and profile destinations in $style',
       (tester) async {
         var selected = -1;
         await tester.pumpWidget(
@@ -48,21 +47,18 @@ void main() {
             theme: AppTheme.createTheme(Brightness.light, style: style),
             home: Scaffold(
               bottomNavigationBar: ShellDock(
-                selectedIndex: 2,
+                selectedIndex: 1,
                 onSelected: (index) => selected = index,
-                overVideo: false,
                 staticMaterial: false,
-                showDrama: false,
               ),
             ),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('短剧'), findsNothing);
         await tester.tap(find.text('书架'));
-        expect(selected, 2);
+        expect(selected, 1);
         await tester.tap(find.text('我的'));
-        expect(selected, 3);
+        expect(selected, 2);
       },
     );
   }
@@ -78,12 +74,10 @@ void main() {
         ),
         home: Scaffold(
           bottomNavigationBar: ShellDock(
-            selectedIndex: 2,
+            selectedIndex: 1,
             onSelected: (_) {},
-            overVideo: false,
             staticMaterial: false,
             animating: true,
-            showDrama: false,
           ),
         ),
       ),
@@ -140,7 +134,6 @@ void main() {
             builder: (context, value, _) => ShellDock(
               selectedIndex: 0,
               onSelected: (index) => selected = index,
-              overVideo: false,
               staticMaterial: false,
               animating: value,
             ),
@@ -155,7 +148,7 @@ void main() {
       find.descendant(of: find.byType(GlassDock), matching: find.text('书架')),
     );
     await tester.pumpAndSettle();
-    expect(selected, 2);
+    expect(selected, 1);
 
     // staticMaterial 单独成立时（视频流 / OLED）同样没有 underlay，
     // 与 animating 无关——既有契约不被本次改动破坏。
@@ -174,7 +167,6 @@ void main() {
           bottomNavigationBar: ShellDock(
             selectedIndex: 0,
             onSelected: (_) {},
-            overVideo: false,
             staticMaterial: true,
             animating: false,
           ),

@@ -15,7 +15,6 @@ import '../widgets/wenku/src/dock_layout.dart';
 import 'audio_page.dart';
 import 'cached_book_reader.dart';
 import 'comic_reader_page.dart';
-import 'player_page.dart';
 
 class LibraryCachedView extends StatefulWidget {
   const LibraryCachedView({
@@ -178,7 +177,7 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
     final confirmed = await showSettingsConfirmDialog(
       context: context,
       title: '清空全部离线缓存',
-      message: '删除小说、听书、短剧、漫剧和漫画缓存，包括固定下载；相关进行中的任务会停止。书架、阅读进度和导入原书会保留。',
+      message: '删除小说、听书和漫画缓存，包括固定下载；相关进行中的任务会停止。书架、阅读进度和导入原书会保留。',
       confirmLabel: '全部清空',
       destructive: true,
     );
@@ -251,58 +250,47 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
         );
         if (!opened) _message('缓存章节无法打开，请从目录选择已缓存章节');
       } else {
-        var audioStartIndex = entry.firstCachedIndex;
-        if (item.kind == 'audio') {
-          await ReaderChapterOrder.instance.load();
-          if (!mounted) return;
-          final orderedIndex = ReaderChapterOrder.instance
-              .firstMatchingSourceIndex(
-                item.id,
-                entry.chapters,
-                (chapter) => entry.cachedIds.contains(chapter.itemId),
-              );
-          if (orderedIndex >= 0) audioStartIndex = orderedIndex;
+        if (item.kind != 'audio') {
+          _message('缓存类型已不可用');
+          return;
         }
+        var audioStartIndex = entry.firstCachedIndex;
+        await ReaderChapterOrder.instance.load();
+        if (!mounted) return;
+        final orderedIndex = ReaderChapterOrder.instance
+            .firstMatchingSourceIndex(
+              item.id,
+              entry.chapters,
+              (chapter) => entry.cachedIds.contains(chapter.itemId),
+            );
+        if (orderedIndex >= 0) audioStartIndex = orderedIndex;
         await Navigator.push<void>(
           context,
           MaterialPageRoute(
-            builder: (_) => item.kind == 'audio'
-                ? AudioPage(
-                    bookId: item.id,
-                    title: item.title,
-                    cover: item.cover,
-                    chapters: entry.chapters,
-                    startIndex: audioStartIndex,
-                    initialToneId: entry.toneId,
-                    resumeSession: false,
-                    historyStore: widget.readerStore,
-                    downloadStore: widget.library.audio,
-                    voicesLoader: () async => const [],
-                    sourceLoaderToneId: entry.toneId,
-                    sourceLoader: (id, {toneId}) async {
-                      final chapter = await widget.library.audio.chapter(
-                        id,
-                        toneId: entry.toneId!,
-                      );
-                      if (chapter == null ||
-                          File(chapter.filePath).statSync().size !=
-                              chapter.bytes) {
-                        throw StateError('该章节未缓存');
-                      }
-                      return chapter.toSource();
-                    },
-                  )
-                : PlayerPage(
-                    bookId: item.id,
-                    title: item.title,
-                    cover: item.cover,
-                    kind: item.kind,
-                    eps: entry.chapters,
-                    startIndex: entry.firstCachedIndex,
-                    shortSeries: true,
-                    historyStore: widget.readerStore,
-                    store: widget.library.videos,
-                  ),
+            builder: (_) => AudioPage(
+              bookId: item.id,
+              title: item.title,
+              cover: item.cover,
+              chapters: entry.chapters,
+              startIndex: audioStartIndex,
+              initialToneId: entry.toneId,
+              resumeSession: false,
+              historyStore: widget.readerStore,
+              downloadStore: widget.library.audio,
+              voicesLoader: () async => const [],
+              sourceLoaderToneId: entry.toneId,
+              sourceLoader: (id, {toneId}) async {
+                final chapter = await widget.library.audio.chapter(
+                  id,
+                  toneId: entry.toneId!,
+                );
+                if (chapter == null ||
+                    File(chapter.filePath).statSync().size != chapter.bytes) {
+                  throw StateError('该章节未缓存');
+                }
+                return chapter.toSource();
+              },
+            ),
           ),
         );
       }
@@ -357,7 +345,6 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
               sliver: SliverToBoxAdapter(
                 child: ShelfKindFilter(
                   selected: _kind,
-                  includeHiddenKinds: true,
                   onChanged: (kind) => setState(() => _kind = kind),
                 ),
               ),
@@ -462,7 +449,7 @@ class _LibraryCachedViewState extends State<LibraryCachedView>
     ),
     title: Text(entry.item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
     subtitle: Text(
-      '已缓存 ${entry.progress} · ${formatCacheBytes(entry.bytes)}${entry.pinned ? ' · 固定下载' : ''}${entry.downloading ? ' · 下载中' : ''}${entry.toneId == null ? '' : '\n音色 ${entry.toneId}'}${entry.typeUnknown ? '\n旧缓存未记录类型（短剧/漫剧）' : ''}',
+      '已缓存 ${entry.progress} · ${formatCacheBytes(entry.bytes)}${entry.pinned ? ' · 固定下载' : ''}${entry.downloading ? ' · 下载中' : ''}${entry.toneId == null ? '' : '\n音色 ${entry.toneId}'}',
     ),
     onTap: _clearing ? null : () => _open(entry),
     trailing: IconButton(

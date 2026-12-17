@@ -10,10 +10,7 @@ import '../models/media_item.dart';
 import 'backend_service.dart';
 import 'plugin_host_ffi.dart';
 
-const legacyOfficialSources = {
-  'org.fqapp.novel_official',
-  'org.fqapp.short_drama_discover',
-};
+const legacyOfficialSources = {'org.fqapp.novel_official'};
 
 /// Compares two dot-separated plugin version strings (`<0` if [a] < [b],
 /// `0` if equal, `>0` if [a] > [b]).
@@ -159,15 +156,7 @@ class InstalledPlugin {
   bool get supportsNovelFullChain =>
       supportsSearch && supportsDetail && supportsChapters && supportsContent;
   bool get supportsAudio => hasCapability('audio');
-  bool get supportsDrama => hasCapability('drama');
-  bool get supportsMotionComic => hasCapability('motion_comic');
   bool get supportsComic => hasCapability('comic');
-  bool get supportsAllFiveMediaTypes =>
-      supportsNovelFullChain &&
-      supportsAudio &&
-      supportsDrama &&
-      supportsMotionComic &&
-      supportsComic;
   bool get isRevoked => revokedReason != null && revokedReason!.isNotEmpty;
 
   List<String> get capabilityLabels {
@@ -180,8 +169,6 @@ class InstalledPlugin {
     if (supportsChapters && supportsContent) labels.add('正文');
     if (supportsBookReviews) labels.add('评论');
     if (hasCapability('audio')) labels.add('听书');
-    if (hasCapability('drama')) labels.add('短剧');
-    if (hasCapability('motion_comic')) labels.add('漫剧');
     if (hasCapability('comic')) labels.add('漫画');
     return labels;
   }
@@ -340,20 +327,6 @@ class PluginDiscoverItem {
             .trim(),
         wordCount: (j['wordCount'] as num?)?.toInt() ?? 0,
       );
-}
-
-class PluginDiscoverResult {
-  const PluginDiscoverResult({
-    required this.items,
-    required this.fuel,
-    required this.elapsedMs,
-    required this.queryKey,
-  });
-
-  final List<PluginDiscoverItem> items;
-  final int fuel;
-  final double elapsedMs;
-  final String queryKey;
 }
 
 class PluginBookDetail {
@@ -693,13 +666,6 @@ class PluginManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  InstalledPlugin? get activeDiscoverPlugin {
-    for (final item in _plugins) {
-      if (item.enabled && item.supportsDiscover) return item;
-    }
-    return null;
-  }
-
   Future<Directory> _resolveDocsDir() async {
     final override = documentsDirOverride;
     if (override != null) return override();
@@ -926,42 +892,6 @@ class PluginManager extends ChangeNotifier {
     _initFuture = null;
     inspectZipOverride = null;
     documentsDirOverride = null;
-  }
-
-  Future<PluginDiscoverResult> discover(
-    InstalledPlugin plugin, {
-    String genre = '全部',
-    int limit = 20,
-  }) async {
-    final res = await _invokeRaw(plugin, 'discover', {
-      'channel': 'short_drama',
-      'category': 'all',
-      'filters': {
-        'genre': genre == '全部' ? '0' : genre,
-        'region': '0',
-        'year': '0',
-        'status': '0',
-        'sort': 'hot',
-        'payType': 'free',
-      },
-      'cursor': null,
-      'limit': limit,
-    });
-    final envelope = jsonDecode((res['response'] ?? '{}').toString()) as Map;
-    if (envelope['ok'] != true) {
-      throw StateError((envelope['error'] ?? '插件返回错误').toString());
-    }
-    final data = (envelope['data'] as Map).cast<String, dynamic>();
-    final rawItems = (data['items'] as List?) ?? const [];
-    return PluginDiscoverResult(
-      items: rawItems
-          .whereType<Map>()
-          .map((e) => PluginDiscoverItem.fromJson(e.cast<String, dynamic>()))
-          .toList(growable: false),
-      fuel: (res['fuel'] as num?)?.toInt() ?? 0,
-      elapsedMs: (res['elapsedMs'] as num?)?.toDouble() ?? 0,
-      queryKey: (data['queryKey'] ?? '').toString(),
-    );
   }
 
   Future<Map<String, dynamic>> _invokeRaw(

@@ -121,11 +121,6 @@ mixin _ReaderPageFields on State<ReaderPage> {
   String _readerSearchQuery = '';
   ReaderSearchOptions _readerSearchOptions = const ReaderSearchOptions();
   Timer? _locationHighlightTimer;
-  ReaderVideoMatch? _videoMatch;
-  BackendRequest? _videoMatchRequest;
-  BackendRequest? _videoOpenRequest;
-  bool get _openingVideo => _videoOpenRequest != null;
-  DateTime? _videoMatchAttempt;
   AudioToneSet? _readerTones;
   BackendRequest? _readerTonesRequest;
   DateTime? _readerTonesAttempt;

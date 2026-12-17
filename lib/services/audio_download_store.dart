@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'drama_download_store.dart' show deleteOwnedDownloadFile;
+import 'download_file_ownership.dart' show deleteOwnedDownloadFile;
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,11 +10,11 @@ import '../models/media_item.dart';
 
 /// 一章真人讲书/智能朗读音频的离线缓存记录。
 ///
-/// 落盘的是**原始 cenc-aes-ctr 加密字节**（与短剧离线同一姿态）：回放时把
+/// 落盘的是**原始 cenc-aes-ctr 加密字节**：回放时把
 /// `file://` 路径和内容密钥一起交给原生播放器，解密仍发生在 C 核心流层，
 /// 磁盘上永远没有明文音频。
 ///
-/// 与短剧一样，keyHex **不进章节记录本身**：它只存在同一个明文箱里的
+/// keyHex **不进章节记录本身**：它只存在同一个明文箱里的
 /// `key:<itemId>|<toneId>` 条目下，读取时由 [AudioDownloadStore] 拼回
 /// [CachedAudioChapter]。
 @immutable
@@ -202,7 +202,7 @@ class CachedAudioBookSummary {
   final List<CachedAudioChapter> chapters;
 }
 
-/// Hive 实现。箱名 `audio_download_v1`，与短剧箱分开：两者的记录形状、
+/// Hive 实现。箱名 `audio_download_v1`：
 /// 目录和删除语义都不同，混箱会让迁移和清理互相牵连。
 class HiveAudioDownloadStore implements AudioDownloadStore {
   HiveAudioDownloadStore({

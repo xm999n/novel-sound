@@ -113,8 +113,7 @@ mixin _LibraryShelfViews on _LibraryShelfChrome {
   }
 
   /// 空态按 tab 区分：书架为空给「去书城找书 + 查看离线缓存」；筛选后为空
-  /// 给「清除筛选」出口；浏览历史沿用官方通用文案；收藏为空按当前类型
-  /// 筛选给文案 + 「找短剧」入口。
+  /// 给「清除筛选」出口；浏览历史沿用官方通用文案。
   Widget _emptyState(BuildContext context) {
     if (_tab == 0) {
       if (_shelf.isEmpty) {
@@ -125,27 +124,6 @@ mixin _LibraryShelfViews on _LibraryShelfChrome {
       }
       return ShelfFilteredEmptyState(
         text: '没有符合筛选的书籍',
-        onClearFilters: _clearFilters,
-      );
-    }
-    if (_tab == 2) {
-      // 只有类型筛选时沿用官方收藏空态文案（暂无短剧 / 暂无漫剧 / 暂无
-      // 收藏内容）；排序 / 阅读状态 / 来源 / 分类把结果筛空时才给
-      // 「清除筛选」出口。
-      final onlyTypeFilter =
-          _activeFilters == 0 && _category == ShelfCategory.all;
-      if (_collection.isEmpty || onlyTypeFilter) {
-        return ShelfCollectionEmptyState(
-          text: switch (_collectionFilter) {
-            'video' => '暂无短剧',
-            'manju' => '暂无漫剧',
-            _ => '暂无收藏内容',
-          },
-          onFindDrama: widget.onFindDrama,
-        );
-      }
-      return ShelfFilteredEmptyState(
-        text: '没有符合筛选的收藏',
         onClearFilters: _clearFilters,
       );
     }

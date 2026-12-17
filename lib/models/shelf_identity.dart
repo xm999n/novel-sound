@@ -2,9 +2,9 @@
 //
 // 身份格式来自本仓库既有的 `ShelfStore.keyFor`（`shelf_v1:<kind>:<id>`），
 // 并按书架移植设计扩展到能同时容纳多个数据源（番茄 / 书旗 / Legado /
-// WASM 插件 / 本地导入 / 短剧 / 漫剧）：
+// WASM 插件 / 本地导入）：
 //
-//   contentKey = [source/]kind:<seriesId ?? id>
+//   contentKey = [source/]kind:<id>
 //   storageKey = 'shelf_v1:' + contentKey
 //
 // 书旗、番茄和插件的 bookId 都可能相同，去掉来源会把不同书源的书串成一本，
@@ -22,7 +22,7 @@ import 'media_item.dart';
 /// Parses and formats the durable identity of one shelf entry.
 abstract final class ShelfIdentity {
   /// Kinds the shelf stores. Mirrors the `MediaItem.kind` values the app emits.
-  static const Set<String> kinds = {'book', 'audio', 'manga', 'video', 'manju'};
+  static const Set<String> kinds = {'book', 'audio', 'manga'};
 
   /// A data-source id. Simple local sources keep the historical 1–32
   /// character form; WASM plugin IDs use the manifest's reverse-domain form
@@ -56,7 +56,7 @@ abstract final class ShelfIdentity {
   static String normalizeSource(String source) =>
       isValidSource(source) ? source : fanqie;
 
-  /// `[source/]kind:<seriesId ?? id>`; the fanqie prefix is omitted.
+  /// `[source/]kind:<id>`; the fanqie prefix is omitted.
   static String contentKeyFor(
     String kind,
     String contentId, {
@@ -69,7 +69,7 @@ abstract final class ShelfIdentity {
   }
 
   static String contentKeyOf(MediaItem item) =>
-      contentKeyFor(item.kind, item.seriesId ?? item.id, source: item.source);
+      contentKeyFor(item.kind, item.id, source: item.source);
 
   /// `shelf_v1:` + [contentKeyFor].
   static String storageKeyFor(

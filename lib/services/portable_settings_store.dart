@@ -8,7 +8,6 @@ import 'app_theme_style.dart';
 import 'audio_preferences.dart';
 import 'book_open_preferences.dart';
 import 'classic_shelf_layout.dart';
-import 'drama_feature_preferences.dart';
 import 'haptic_preferences.dart';
 import 'shelf_view_store.dart';
 import 'startup_preferences.dart';
@@ -19,8 +18,8 @@ import 'text_replacement_store.dart';
 ///
 /// Explicitly EXCLUDES credentials, tokens, WebDAV passwords, AI API keys,
 /// network proxy settings, LAN share settings, installed plugins, window
-/// bounds, search history, `system_tts_engine`, `player_video_decoder`, and
-/// device-local image/font paths.
+/// bounds, search history, `system_tts_engine`, and device-local image/font
+/// paths.
 class PortableSettingsStore {
   PortableSettingsStore._();
 
@@ -316,7 +315,6 @@ class PortableSettingsStore {
     await AppThemeStyleStore.instance.reloadFromPreferences(sp);
     StartupPreferences.instance.load(sp);
     await BookOpenPreferences.instance.reload();
-    DramaFeaturePreferences.instance.load(sp);
     await HapticPreferences.instance.reload();
     await ShelfViewStore.instance.load();
     await ClassicShelfLayout.instance.load();

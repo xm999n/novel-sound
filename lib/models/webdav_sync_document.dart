@@ -123,17 +123,6 @@ class WebDavSyncDocument {
         history[key] = record;
       }
     }
-    final watched = <String, Map<String, int>>{};
-    for (final source in [backup.watched, other.backup.watched]) {
-      for (final entry in source.entries) {
-        final target = watched.putIfAbsent(entry.key, () => {});
-        for (final episode in entry.value.entries) {
-          if (episode.value > (target[episode.key] ?? -1)) {
-            target[episode.key] = episode.value;
-          }
-        }
-      }
-    }
     final mergedGroups = _mergeGroups(backup.groups, other.backup.groups);
     final mergedMarks = _mergeReadingMarks(
       backup.readingMarks,
@@ -156,7 +145,6 @@ class WebDavSyncDocument {
       LibraryBackup.capture(
         shelf: shelf.values.toList(),
         history: history.values.toList(),
-        watched: watched,
         aiData: backup.aiData ?? other.backup.aiData,
         groups: mergedGroups,
         readingMarks: mergedMarks,

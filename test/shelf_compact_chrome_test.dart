@@ -44,7 +44,7 @@ void main() {
                     children: const {
                       0: Text('书架'),
                       1: Text('浏览历史'),
-                      2: Text('收藏'),
+                      2: Text('已缓存'),
                     },
                     onValueChanged: (_) {},
                   ),

@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fqapp/main.dart';
 import 'package:fqapp/models/homepage_page.dart';
 import 'package:fqapp/models/media_item.dart';
-import 'package:fqapp/pages/drama_page.dart';
 import 'package:fqapp/pages/home_provider.dart';
 import 'package:fqapp/services/app_theme.dart';
 import 'package:fqapp/widgets/dock_auto_hide.dart';
@@ -34,8 +33,7 @@ void main() {
 
   // 空 items 会让首页停在加载态(无限动画),pumpAndSettle 永远等不到静帧;
   // 每条 feed 给几张卡片,既让壳层进入稳态也保证首页可滚动。
-  HomeNotifier notifier({int initialTabIndex = 0}) => HomeNotifier(
-    initialTabIndex: initialTabIndex,
+  HomeNotifier notifier() => HomeNotifier(
     homepageLoader:
         ({int tabType = 2, int offset = 0, String? sessionId}) async {
           return HomepagePage(
@@ -54,17 +52,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() => einkModeNotifier.value = false);
-    addTearDown(() => dramaLightPageNotifier.value = false);
     addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          homeProvider.overrideWith(() => notifier()),
-          dramaProvider.overrideWith(
-            () => notifier(initialTabIndex: dramaTabIndex),
-          ),
-        ],
+        overrides: [homeProvider.overrideWith(() => notifier())],
         child: MaterialApp(home: RootShell(backendStarter: () async {})),
       ),
     );

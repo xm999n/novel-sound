@@ -45,10 +45,10 @@ void main() {
     'shellDockStaticMaterial uses lightweight material on software GLES',
     () {
       softwareGpuRenderingNotifier.value = false;
-      expect(shellDockStaticMaterial(overVideo: false), isFalse);
+      expect(shellDockStaticMaterial(), isFalse);
 
       softwareGpuRenderingNotifier.value = true;
-      expect(shellDockStaticMaterial(overVideo: false), isTrue);
+      expect(shellDockStaticMaterial(), isTrue);
     },
   );
 
@@ -96,7 +96,6 @@ void main() {
             bottomNavigationBar: ClassicShellDock(
               selectedIndex: 0,
               onSelected: (_) {},
-              overVideo: false,
             ),
           ),
         ),

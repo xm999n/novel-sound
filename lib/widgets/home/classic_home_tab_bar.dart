@@ -62,7 +62,6 @@ class ClassicHomeTabBar extends StatefulWidget {
   /// offset itself; this is the channel that hands it over. When it is null
   /// the bar falls back to its own tap animation.
   final double? progress;
-  final List<Key?>? tabKeys;
 
   const ClassicHomeTabBar({
     super.key,
@@ -70,7 +69,6 @@ class ClassicHomeTabBar extends StatefulWidget {
     required this.onSelect,
     this.categories = homeCategories,
     this.progress,
-    this.tabKeys,
   });
 
   @override
@@ -434,9 +432,7 @@ class _ClassicHomeTabBarState extends State<ClassicHomeTabBar> {
       excludeSemantics: true,
       onTap: () => widget.onSelect(index),
       child: GestureDetector(
-        key: (widget.tabKeys != null && index < widget.tabKeys!.length)
-            ? widget.tabKeys![index]
-            : ValueKey('home_category_$index'),
+        key: ValueKey('home_category_$index'),
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.onSelect(index),
         child: SizedBox(

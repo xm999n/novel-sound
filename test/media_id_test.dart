@@ -42,8 +42,6 @@ void main() {
 
   for (final sample in [
     (kind: 'book', genre: '0', genreType: '0'),
-    (kind: 'video', genre: '203', genreType: '2130'),
-    (kind: 'manju', genre: '205', genreType: '2150'),
     (kind: 'manga', genre: '1', genreType: '110'),
     (kind: 'audio', genre: '4', genreType: '1'),
   ]) {
@@ -80,11 +78,6 @@ void main() {
         expect(item.title, '作品名称');
         expect(item.author, '作者');
         expect(item.ep, '63');
-        expect(
-          item.seriesId,
-          ['video', 'manju'].contains(sample.kind) ? id : null,
-        );
-        expect(item.episodeId, isNull);
       }
     });
   }
@@ -130,9 +123,9 @@ void main() {
     },
   );
 
-  test('metadata titles cannot change a novel into a manju', () {
+  test('metadata titles cannot change a novel kind', () {
     final item = parseMediaIdResult({
-      'data': {'book_id': id, 'book_name': '漫剧改编原著', 'genre': '0'},
+      'data': {'book_id': id, 'book_name': '动画改编原著', 'genre': '0'},
     }, id)!;
     expect(item.kind, 'book');
   });

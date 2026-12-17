@@ -17,8 +17,8 @@ import 'package:fqapp/widgets/tab_swipe_area.dart';
 /// Switching categories resets only the feed, without a full-page skeleton.
 void main() {
   const surface = Size(400, 800);
-  const itemsPerTabType = {2: 40, 8: 6, 24: 12, 5: 30};
-  const kindByTabType = {2: 'book', 8: 'video', 24: 'manju', 5: 'audio'};
+  const itemsPerTabType = {2: 40, 9: 6, 5: 30};
+  const kindByTabType = {2: 'book', 9: 'manga', 5: 'audio'};
 
   MediaItem item(String prefix, int index, String kind) => MediaItem(
     id: '$prefix$index',
@@ -40,7 +40,7 @@ void main() {
 
     /// 卡住这个 tab 的请求，用来观察加载中那一帧画的是什么。
     Completer<void>? gate,
-    int gatedTabType = 8,
+    int gatedTabType = 9,
   }) async {
     await tester.binding.setSurfaceSize(surface);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -129,7 +129,7 @@ void main() {
     for (var frame = 1; frame <= 20; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       // 顶栏属于「页面」，不属于「内容」：它跟着动的话，屏幕上就是整页
-      // 被换掉（短剧页的顶栏在滑动区外面，所以从来不这样）。
+      // 被换掉。
       expect(
         tester.getRect(find.byType(HomeMasthead)).left,
         hero.left,
@@ -239,7 +239,7 @@ void main() {
     addTearDown(() => gate.isCompleted ? null : gate.complete());
     await pumpHome(tester, gate: gate);
 
-    // 推荐 → 小说（同 tab_type 的缓存）→ 短剧（未进过、请求被卡住）。
+    // 推荐 → 小说（同 tab_type 的缓存）→ 漫画（未进过、请求被卡住）。
     await swipeTab(tester, -260);
     await swipeTab(tester, -260);
 

@@ -4,15 +4,12 @@ import '../models/media_item.dart';
 import '../pages/audio_page.dart';
 import '../pages/comic_reader_page.dart';
 import 'comic_downloads.dart';
-import '../pages/player_page.dart';
 import '../pages/plugin_novel_pages.dart';
 import 'plugin_manager.dart';
 
 /// Maps plugin media channel IDs to the app's native [MediaItem.kind] values.
 String pluginChannelToKind(String channelId) => switch (channelId) {
   'audio' => 'audio',
-  'drama' || 'short_drama' => 'video',
-  'motion_comic' => 'manju',
   'comic' => 'manga',
   _ => 'book',
 };
@@ -20,15 +17,12 @@ String pluginChannelToKind(String channelId) => switch (channelId) {
 /// Maps the app's native [MediaItem.kind] values back to plugin media channels.
 String kindToPluginChannel(String kind) => switch (kind) {
   'audio' => 'audio',
-  'video' => 'drama',
-  'manju' => 'motion_comic',
   'manga' => 'comic',
   _ => 'novel',
 };
 
 /// Direct player & detail routing for WASM book source plugin cards:
 /// - `audio` -> [AudioPage]
-/// - `drama` / `motion_comic` -> [PlayerPage] (`video` / `manju`, `shortSeries: true`)
 /// - `comic` -> [ComicReaderPage]
 /// - `novel` (or fallback when media chapters unavailable) -> [PluginNovelDetailPage]
 Future<void> openPluginMediaCard(
@@ -63,8 +57,8 @@ Future<void> openPluginMediaCard(
     return;
   }
 
-  // Audio / Drama / Motion Comic / Comic -> load directory/episodes and route
-  // directly into the corresponding native player!
+  // Audio / Comic -> load directory/chapters and route directly into the
+  // corresponding native player.
   List<Chapter> chapters = const [];
   var dialogShown = false;
   if (context.mounted) {
@@ -133,15 +127,6 @@ Future<void> openPluginMediaCard(
       chapters: chapters,
       startIndex: 0,
       resumeSession: false,
-    ),
-    'video' || 'manju' => PlayerPage(
-      bookId: item.bookId,
-      kind: kind,
-      title: media.title,
-      cover: media.cover,
-      eps: chapters,
-      startIndex: 0,
-      shortSeries: true,
     ),
     'manga' => ComicReaderPage(
       bookId: item.bookId,

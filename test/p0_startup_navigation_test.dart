@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fqapp/main.dart';
 import 'package:fqapp/pages/library_page.dart';
 import 'package:fqapp/pages/settings_page.dart';
-import 'package:fqapp/services/drama_feature_preferences.dart';
 import 'package:fqapp/services/library_store.dart';
 import 'package:fqapp/services/shelf_group_store.dart';
 import 'package:fqapp/services/shelf_store.dart';
@@ -29,13 +28,11 @@ void main() {
     await ShelfStore.instance.init();
     await ShelfGroupStore.instance.init();
     await ShelfViewStore.instance.load();
-    DramaFeaturePreferences.instance.enabled.value = true;
     StartupPreferences.instance.resetForTest();
     resetShellVisibility();
   });
 
   tearDown(() async {
-    DramaFeaturePreferences.instance.enabled.value = true;
     StartupPreferences.instance.resetForTest();
     resetShellVisibility();
     await Hive.close();
@@ -80,29 +77,23 @@ void main() {
       },
     );
 
-    test('falls back to bookshelf when configured startup page is hidden', () {
-      StartupPreferences.instance.defaultPage.value = StartupPage.drama;
-      DramaFeaturePreferences.instance.enabled.value = true;
-      expect(
-        StartupPreferences.instance.resolveDefaultPage(),
-        StartupPage.drama,
-      );
-
-      // When drama entry is hidden, must fall back to shelf (书架, tab 2).
-      DramaFeaturePreferences.instance.enabled.value = false;
+    test('resolves home and shelf and tolerates legacy removed pages', () {
+      StartupPreferences.instance.defaultPage.value = StartupPage.shelf;
       expect(
         StartupPreferences.instance.resolveDefaultPage(),
         StartupPage.shelf,
       );
-
-      // Custom hidden entry check also falls back to shelf.
       expect(
         StartupPreferences.instance.resolveDefaultPage(
           preferred: StartupPage.home,
-          isEntryVisible: (_) => false,
         ),
-        StartupPage.shelf,
+        StartupPage.home,
       );
+      // Removed root tabs persisted in old builds resolve safely.
+      expect(StartupPage.fromStorage('unknown'), StartupPage.home);
+      expect(StartupPage.fromStorage(1), StartupPage.shelf);
+      expect(StartupPage.fromStorage(2), StartupPage.shelf);
+      expect(StartupPage.fromStorage('1'), StartupPage.shelf);
     });
   });
 
@@ -119,22 +110,6 @@ void main() {
     expect(find.byType(LibraryPage), findsOneWidget);
     expect(shellVisibleTab.value, StartupPage.shelf.tabIndex);
   });
-
-  testWidgets(
-    'RootShell falls back to bookshelf when startup page points to hidden drama entry',
-    (tester) async {
-      StartupPreferences.instance.defaultPage.value = StartupPage.drama;
-      DramaFeaturePreferences.instance.enabled.value = false;
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(home: RootShell(backendStarter: () async {})),
-        ),
-      );
-      await tester.pump();
-      expect(find.byType(LibraryPage), findsOneWidget);
-      expect(shellVisibleTab.value, StartupPage.shelf.tabIndex);
-    },
-  );
 
   testWidgets(
     'RootShell auto-opens last read once on cold start when enabled',
@@ -224,14 +199,15 @@ void main() {
       expect(find.text('启动默认页'), findsOneWidget);
       expect(find.text('启动时自动打开上次阅读'), findsOneWidget);
 
-      // Selecting drama then disabling drama updates displayed startup page to 书架.
-      await StartupPreferences.instance.setDefaultPage(StartupPage.drama);
+      // Selecting shelf updates the displayed startup page, and switching back
+      // to home keeps the preference in sync.
+      await StartupPreferences.instance.setDefaultPage(StartupPage.shelf);
       await tester.pump();
-      expect(find.text('短剧'), findsWidgets);
+      expect(find.text('书架'), findsWidgets);
 
-      DramaFeaturePreferences.instance.enabled.value = false;
+      await StartupPreferences.instance.setDefaultPage(StartupPage.home);
       await tester.pump();
-      expect(find.text('书架'), findsOneWidget);
+      expect(find.text('首页'), findsWidgets);
     },
   );
 }

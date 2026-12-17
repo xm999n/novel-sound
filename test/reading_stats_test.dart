@@ -188,13 +188,13 @@ void main() {
         'audio:42': {'2026-3-4': 120},
         'orphan': {'2026-3-4': 60},
       },
-      readTimeKinds: {'orphan': 'video'},
+      readTimeKinds: {'orphan': 'manga'},
     );
     final audio = stats.rank.first.entry;
     expect(audio['contentId'], '42');
     expect(audio['kind'], 'audio');
     expect(audio['title'], '听书 42');
-    expect(stats.rank.last.entry['kind'], 'video');
+    expect(stats.rank.last.entry['kind'], 'manga');
   });
 
   test('durations read as days, hours and minutes', () {

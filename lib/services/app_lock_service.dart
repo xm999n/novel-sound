@@ -3,11 +3,11 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:pointycastle/key_derivators/api.dart';
 import 'package:pointycastle/key_derivators/pbkdf2.dart';
 import 'package:pointycastle/macs/hmac.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'native_secure_key_storage.dart';
 import 'secure_key_storage.dart';
@@ -22,13 +22,16 @@ enum AppLockOperationResult {
 }
 
 /// Stores only a salted verifier in the platform-protected credential store.
-/// No app-lock state or passcode is written to ordinary preferences or logs.
+/// Ordinary preferences only carry a non-secret enrollment marker so a storage
+/// failure cannot lock an install that never enabled app lock.
 class AppLockService extends ChangeNotifier {
   AppLockService({
     SecureKeyStorage? storage,
+    Future<SharedPreferences> Function()? preferences,
     this.storageTimeout = const Duration(seconds: 5),
     @visibleForTesting this.verifierForTesting,
   }) : _storage = storage ?? _defaultAppLockStorage(),
+       _preferences = preferences ?? SharedPreferences.getInstance,
        _status =
            storage == null && Platform.environment.containsKey('FLUTTER_TEST')
            ? AppLockStatus.disabled
@@ -43,12 +46,14 @@ class AppLockService extends ChangeNotifier {
   static final AppLockService instance = AppLockService();
 
   static const _credentialKey = 'fqapp_app_lock_credential_v1';
+  static const _enabledMarkerKey = 'fqapp_app_lock_enabled_v1';
   static const _formatVersion = 1;
   static const _iterations = 120000;
   static const _saltLength = 16;
   static const _verifierLength = 32;
 
   final SecureKeyStorage _storage;
+  final Future<SharedPreferences> Function() _preferences;
   @visibleForTesting
   final Future<List<int>> Function(String passcode, List<int> salt)?
   verifierForTesting;
@@ -61,7 +66,7 @@ class AppLockService extends ChangeNotifier {
   bool get isEnabled => _status == AppLockStatus.enabled;
 
   /// Resolves startup state before the application content is mounted.
-  /// Storage errors and malformed records remain unavailable (fail closed).
+  /// Storage errors stay unavailable only when app lock may have been enabled.
   Future<void> load({bool retry = false}) {
     final pending = _loadFuture;
     if (pending != null) return pending;
@@ -77,36 +82,75 @@ class AppLockService extends ChangeNotifier {
 
   Future<void> _readStoredCredential() async {
     try {
-      final stored = await _storage
-          .read(_credentialKey)
-          .timeout(storageTimeout);
-      if (stored == null) {
-        _credential = null;
-        _status = AppLockStatus.disabled;
-      } else {
-        _credential = _AppLockCredential.decode(stored);
-        _status = AppLockStatus.enabled;
-      }
-    } on MissingPluginException {
-      // No native secure-storage channel is attached in this host (e.g. Dart
-      // widget test environment without a registered platform plugin).
-      _credential = null;
-      _status = AppLockStatus.disabled;
-    } on PlatformException catch (error) {
-      if (error.code == 'KEYCHAIN' && error.details == -34018) {
-        // Unsigned iOS Simulator builds have no Keychain entitlement
-        // (errSecMissingEntitlement) and cannot have enrolled an app lock.
-        _credential = null;
-        _status = AppLockStatus.disabled;
-      } else {
-        _credential = null;
-        _status = AppLockStatus.unavailable;
-      }
+      await _refreshFromStorage();
     } catch (_) {
       _credential = null;
       _status = AppLockStatus.unavailable;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshFromStorage({
+    _AppLockCredential? attempted,
+    String? attemptedEncoded,
+  }) async {
+    final enabledMarker = await _readEnabledMarker();
+    final String? stored;
+    try {
+      stored = await _storage.read(_credentialKey).timeout(storageTimeout);
+    } catch (_) {
+      _credential = null;
+      _status = enabledMarker == false
+          ? AppLockStatus.disabled
+          : AppLockStatus.unavailable;
+      notifyListeners();
+      return;
+    }
+    if (stored == null) {
+      _credential = null;
+      _status = AppLockStatus.disabled;
+      if (enabledMarker != false) {
+        await _writeEnabledMarker(false);
+      }
+    } else {
+      try {
+        _credential = attempted != null && attemptedEncoded == stored
+            ? attempted
+            : _AppLockCredential.decode(stored);
+        final markerPersisted =
+            enabledMarker == true || await _writeEnabledMarker(true);
+        if (markerPersisted) {
+          _status = AppLockStatus.enabled;
+        } else {
+          _credential = null;
+          _status = AppLockStatus.unavailable;
+        }
+      } catch (_) {
+        _credential = null;
+        _status = AppLockStatus.unavailable;
+      }
     }
     notifyListeners();
+  }
+
+  Future<bool?> _readEnabledMarker() async {
+    try {
+      final preferences = await _preferences().timeout(storageTimeout);
+      return preferences.getBool(_enabledMarkerKey) ?? false;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _writeEnabledMarker(bool enabled) async {
+    try {
+      final preferences = await _preferences().timeout(storageTimeout);
+      return await preferences
+          .setBool(_enabledMarkerKey, enabled)
+          .timeout(storageTimeout);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Creates the lock only after the user has re-entered the same six digits.
@@ -135,6 +179,16 @@ class AppLockService extends ChangeNotifier {
 
     try {
       await _storage.write(_credentialKey, encoded).timeout(storageTimeout);
+    } catch (_) {
+      await _refreshAfterWriteFailure(credential, encoded);
+      return AppLockOperationResult.unavailable;
+    }
+    if (!await _writeEnabledMarker(true)) {
+      await _rollbackFailedEnrollment();
+      return AppLockOperationResult.unavailable;
+    }
+
+    try {
       final confirmed = await _storage
           .read(_credentialKey)
           .timeout(storageTimeout);
@@ -152,45 +206,31 @@ class AppLockService extends ChangeNotifier {
     }
   }
 
+  Future<void> _rollbackFailedEnrollment() async {
+    try {
+      await _storage.delete(_credentialKey).timeout(storageTimeout);
+      final remaining = await _storage
+          .read(_credentialKey)
+          .timeout(storageTimeout);
+      if (remaining == null) {
+        _credential = null;
+        _status = AppLockStatus.disabled;
+        await _writeEnabledMarker(false);
+        notifyListeners();
+        return;
+      }
+    } catch (_) {
+      // The credential may still exist while the non-secret marker failed.
+    }
+    _credential = null;
+    _status = AppLockStatus.unavailable;
+    notifyListeners();
+  }
+
   Future<void> _refreshAfterWriteFailure(
     _AppLockCredential attempted,
     String encoded,
-  ) async {
-    try {
-      final stored = await _storage
-          .read(_credentialKey)
-          .timeout(storageTimeout);
-      if (stored == null) {
-        _credential = null;
-        _status = AppLockStatus.disabled;
-      } else if (stored == encoded) {
-        _credential = attempted;
-        _status = AppLockStatus.enabled;
-      } else {
-        _credential = _AppLockCredential.decode(stored);
-        _status = AppLockStatus.enabled;
-      }
-    } on MissingPluginException {
-      // No native secure-storage channel is attached in this host (e.g. Dart
-      // widget test environment without a registered platform plugin).
-      _credential = null;
-      _status = AppLockStatus.disabled;
-    } on PlatformException catch (error) {
-      if (error.code == 'KEYCHAIN' && error.details == -34018) {
-        // Unsigned iOS Simulator builds have no Keychain entitlement
-        // (errSecMissingEntitlement) and cannot have enrolled an app lock.
-        _credential = null;
-        _status = AppLockStatus.disabled;
-      } else {
-        _credential = null;
-        _status = AppLockStatus.unavailable;
-      }
-    } catch (_) {
-      _credential = null;
-      _status = AppLockStatus.unavailable;
-    }
-    notifyListeners();
-  }
+  ) => _refreshFromStorage(attempted: attempted, attemptedEncoded: encoded);
 
   Future<bool> verify(String passcode) async {
     final credential = _credential;
@@ -223,6 +263,7 @@ class AppLockService extends ChangeNotifier {
       }
       _credential = null;
       _status = AppLockStatus.disabled;
+      await _writeEnabledMarker(false);
       notifyListeners();
       return AppLockOperationResult.success;
     } catch (_) {

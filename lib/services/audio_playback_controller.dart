@@ -77,6 +77,9 @@ class _AudioPlaybackController extends ChangeNotifier
   bool _loading = true;
   bool _wantPlay = true;
   bool _completed = false;
+  /// Playback generation whose chapter reached completion. Late native errors
+  /// from that retired player are ignored so auto-advance is not aborted.
+  int? _completedGeneration;
   bool _autoAdvance = true;
   String? _error;
   String _toneId = '0';
@@ -754,6 +757,7 @@ class _AudioPlaybackController extends ChangeNotifier
     unawaited(
       NativePlayer.startListenForeground(
         owner: _mediaOwner,
+        generation: _generation,
         seeked: seeked,
         linuxPlayerId: player?.playerId,
         title: _title,
@@ -979,6 +983,7 @@ class _AudioPlaybackController extends ChangeNotifier
     }
     _discardNextAudio();
     final generation = ++_generation;
+    _completedGeneration = null;
     _automaticAdvanceGeneration = automaticAdvance ? generation : null;
     _resetTrackRecovery(this);
     _cancelTrackRequests();
@@ -1095,6 +1100,7 @@ class _AudioPlaybackController extends ChangeNotifier
     final chapterId = _chapters[index].itemId;
     _resetTrackRecovery(this);
     final generation = ++_generation;
+    _completedGeneration = null;
     _automaticAdvanceGeneration = automaticAdvance ? generation : null;
     _cancelTrackRequests();
     final trackCancellation = Completer<void>();
@@ -1785,7 +1791,10 @@ class _AudioPlaybackController extends ChangeNotifier
         _handleChapterCompleted(this, player, generation);
       }),
       player.errorStream.listen((error) {
-        if (!_current(generation, player)) return;
+        if (!_current(generation, player) ||
+            generation == _completedGeneration) {
+          return;
+        }
         final selection = _stagedSelection;
         if (selection != null &&
             selection.installed &&
@@ -1837,7 +1846,6 @@ class _AudioPlaybackController extends ChangeNotifier
       'title': _title,
       'cover': _cover,
       'chapterId': _chapters[index].itemId,
-      'episodeId': _chapters[index].itemId,
       'episode': index,
       // Lets the cold-start capsule show whole-book progress.
       'chapterCount': _chapters.length,
@@ -1885,7 +1893,7 @@ class _AudioPlaybackController extends ChangeNotifier
   }
 
   void _fail(Object error, int generation) {
-    if (!_current(generation)) return;
+    if (!_current(generation) || generation == _completedGeneration) return;
     if (_startupPreferenceFallback) {
       unawaited(_restoreOriginalStartup());
       return;
@@ -2037,6 +2045,7 @@ class _AudioPlaybackController extends ChangeNotifier
           _position.value = Duration.zero;
           _completed = false;
         });
+        _completedGeneration = null;
         _publishReadAlong();
       }
       await _play(player, generation);
@@ -2069,6 +2078,7 @@ class _AudioPlaybackController extends ChangeNotifier
       _update(() {
         _completed = false;
       });
+      _completedGeneration = null;
       _seekPreview.value = null;
       _position.value = target;
       _publishReadAlong();

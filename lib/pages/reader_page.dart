@@ -27,17 +27,10 @@ import '../models/book_detail.dart';
 import 'author_page.dart';
 import '../models/shuqi_book.dart';
 import 'shuqi_detail_page.dart';
-import '../models/reader_video_match.dart';
 import '../models/media_id.dart';
 import '../services/backend_transport.dart' show BackendRequest;
 import '../services/platform_capabilities.dart';
-import '../services/player_history.dart';
 import '../services/plugin_manager.dart';
-import '../services/video_catalogue.dart';
-import '../widgets/reader/reader_video_button.dart';
-import '../widgets/reader/reader_listen_button.dart';
-import '../widgets/reader/txt_toc_resplit_sheet.dart';
-import 'player_page.dart';
 import '../services/api_client.dart';
 import '../services/user_facing_error.dart';
 import '../services/app_theme.dart';
@@ -72,13 +65,14 @@ import '../services/fair_memory.dart';
 import '../services/haptic_preferences.dart';
 import '../services/volume_key.dart';
 import '../services/reader_bookmark_store.dart';
-import '../services/playlet_share.dart';
+import '../widgets/reader/reader_listen_button.dart';
+import '../widgets/reader/txt_toc_resplit_sheet.dart';
 import '../services/reader_full_search.dart';
 import '../services/reader_search_options.dart';
 import '../services/reader_history.dart';
 import '../services/reader_chapter_order.dart';
+import '../services/share_plus_lite.dart';
 import '../services/audio_preferences.dart';
-import '../services/drama_feature_preferences.dart';
 import '../services/reader_preferences.dart';
 import '../services/reader_menu_settings.dart';
 import '../services/reader_style_store.dart';
@@ -152,6 +146,7 @@ import 'text_replacement_page.dart';
 import 'detail_page.dart';
 
 part 'reader/reader_page_fields.dart';
+part 'reader/reader_page_menu_players.dart';
 part 'reader/reader_page_toc.dart';
 part 'reader/reader_page_listening.dart';
 part 'reader/reader_page_auto_read.dart';
@@ -170,8 +165,6 @@ part 'reader/reader_page_progress.dart';
 part 'reader/reader_page_build.dart';
 part 'reader/reader_page_content.dart';
 part 'reader/reader_page_joined_content.dart';
-part 'reader/reader_page_video.dart';
-part 'reader/reader_page_menu_players.dart';
 
 typedef ChapterTextLoader = Future<String> Function(Chapter chapter);
 typedef _LoadedChapter = ({String text, bool fetched});
@@ -195,7 +188,7 @@ class ReaderPage extends StatefulWidget {
   final List<Chapter> chapters;
   final int startIndex;
 
-  /// Disable Fanqie-specific online reader actions (comments, listening/video,
+  /// Disable Fanqie-specific online reader actions (comments, listening,
   /// manual downloads and share). This is not a source identifier or a blanket
   /// disk-cache switch: imported files stay local, while Shuqi uses its own
   /// loader and source-scoped encrypted automatic cache.
@@ -445,7 +438,6 @@ class _ReaderPageState extends State<ReaderPage>
     _index = _chapters.isEmpty
         ? 0
         : widget.startIndex.clamp(0, _chapters.length - 1);
-    DramaFeaturePreferences.instance.enabled.addListener(_onDramaChanged);
     _chrome = AnimationController(
       vsync: this,
       duration: WenkuMotion.enter,
@@ -549,7 +541,6 @@ class _ReaderPageState extends State<ReaderPage>
       if (!current) {
         ++_chapterPrefetchGeneration;
         _pauseAutoTurn();
-        _cancelVideoOpen();
         _dismissReaderNotice();
       }
       // The ideas sheet (#57) holds immersive while it is open. Once this
@@ -577,18 +568,6 @@ class _ReaderPageState extends State<ReaderPage>
     _addressToPlayback();
   }
 
-  void _onDramaChanged() {
-    if (!DramaFeaturePreferences.visible) {
-      _videoMatchRequest?.cancel();
-      _videoMatchRequest = null;
-      _videoMatchAttempt = null;
-      _cancelVideoOpen();
-    } else if (_controlsVisible) {
-      unawaited(_loadVideoMatch());
-    }
-    _setState(() {});
-  }
-
   @override
   void dispose() {
     _keepLightTimer?.cancel();
@@ -605,7 +584,6 @@ class _ReaderPageState extends State<ReaderPage>
     _unsubscribeChapterOrder?.call();
     _autoReadDisposed = true;
     _autoRead.removeListener(_autoReadChangedListener);
-    DramaFeaturePreferences.instance.enabled.removeListener(_onDramaChanged);
     if (isWindowsDesktop) {
       DesktopShellState.clearReaderChrome(_desktopShellOwner);
       if (DesktopPlatform.miniWindowMode.value ==
@@ -621,8 +599,6 @@ class _ReaderPageState extends State<ReaderPage>
     _locationHighlightTimer?.cancel();
     _progressPreviewActive = false;
     _pendingChapterPreview = null;
-    _videoMatchRequest?.cancel();
-    _videoOpenRequest?.cancel();
     _controlsVisibility.dispose();
     _readerTonesRequest?.cancel();
     _followPoll.dispose();
@@ -691,7 +667,6 @@ class _ReaderPageState extends State<ReaderPage>
     final focusRegained = resumed && !_appActive;
     if (!resumed && _appActive) {
       _finishChapterPreview();
-      _cancelVideoOpen();
       _stopAutoTurn();
       _settleReadTime();
       _sessionActive = false;

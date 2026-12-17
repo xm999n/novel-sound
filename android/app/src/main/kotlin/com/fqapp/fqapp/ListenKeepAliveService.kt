@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -33,10 +34,10 @@ import java.util.concurrent.Executors
 // 所以把说明放在导入之后，导入本身按字典序排：android.* → androidx.* → java.*。
 
 /**
- * 听书 / 听视频（listen mode）的前台保活服务：
+ * 听书（listen mode）的前台保活服务：
  * 1. 提高进程优先级，防 MIUI / HyperOS / ColorOS 等厂商系统冻结后台进程导致音频中断。
- * 2. 常驻媒体通知卡片：展示当前书名/剧名与章节名，提供「上一章/集」、「播放/暂停」、
- *    「下一章/集」、「关闭」控制。
+ * 2. 常驻媒体通知卡片：展示当前书名与章节名，提供「上一章」、「播放/暂停」、
+ *    「下一章」、「关闭」控制。
  * 3. 点击通知主体或系统媒体卡片快速拉起应用回到播放页。
  *
  * Note: 通知走 MediaStyle + MediaSessionCompat，不是普通通知——普通通知在 Android 12+
@@ -62,6 +63,8 @@ class ListenKeepAliveService : Service() {
     }
 
     private var currentEpisode: String = ""
+    private var currentOwner: String? = null
+    private var currentGeneration: Long = 0L
     private var isPlaying: Boolean = true
     private var hasPrev: Boolean = true
     private var hasNext: Boolean = true
@@ -117,24 +120,48 @@ class ListenKeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action != null) {
+            val actionOwner = intent.getStringExtra(EXTRA_OWNER)
+            val actionGeneration = intent.getLongExtra(EXTRA_GENERATION, -1L)
+            if (actionOwner == null ||
+                actionOwner != currentOwner ||
+                actionGeneration != currentGeneration
+            ) {
+                return START_NOT_STICKY
+            }
             when (action) {
                 ACTION_PLAY_PAUSE -> {
-                    NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_PLAY_PAUSE)
+                    NativePlayerPlugin.dispatchNotificationAction(
+                        ACTION_NAME_PLAY_PAUSE,
+                        actionOwner,
+                        actionGeneration,
+                    )
                     return START_NOT_STICKY
                 }
 
                 ACTION_PREV -> {
-                    NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_PREV)
+                    NativePlayerPlugin.dispatchNotificationAction(
+                        ACTION_NAME_PREV,
+                        actionOwner,
+                        actionGeneration,
+                    )
                     return START_NOT_STICKY
                 }
 
                 ACTION_NEXT -> {
-                    NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_NEXT)
+                    NativePlayerPlugin.dispatchNotificationAction(
+                        ACTION_NAME_NEXT,
+                        actionOwner,
+                        actionGeneration,
+                    )
                     return START_NOT_STICKY
                 }
 
                 ACTION_STOP -> {
-                    NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_STOP)
+                    NativePlayerPlugin.dispatchNotificationAction(
+                        ACTION_NAME_STOP,
+                        actionOwner,
+                        actionGeneration,
+                    )
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -153,10 +180,18 @@ class ListenKeepAliveService : Service() {
         val position = intent?.getLongExtra(EXTRA_POSITION_MS, positionMs) ?: positionMs
         val duration = intent?.getLongExtra(EXTRA_DURATION_MS, durationMs) ?: durationMs
         val rate = intent?.getFloatExtra(EXTRA_SPEED, speed) ?: speed
+        val owner = intent?.getStringExtra(EXTRA_OWNER) ?: currentOwner
+        val generation = if (intent?.hasExtra(EXTRA_GENERATION) == true) {
+            intent.getLongExtra(EXTRA_GENERATION, currentGeneration)
+        } else {
+            currentGeneration
+        }
 
         currentTitle = title
         currentEpisode = episode
         currentCoverUrl = coverUrl
+        currentOwner = owner
+        currentGeneration = generation
         isPlaying = playing
         hasPrev = prev
         hasNext = next
@@ -212,11 +247,11 @@ class ListenKeepAliveService : Service() {
         // 图标补位——这正是 issue #123 里「一大一小两个应用图标」的现状。
         coverCache.value?.let { builder.setLargeIcon(it) }
 
-        // 上一章 / 上一集
+        // 上一章
         val prevIntent = PendingIntent.getService(
             this,
             REQUEST_PREV,
-            Intent(this, ListenKeepAliveService::class.java).apply { action = ACTION_PREV },
+            actionIntent(ACTION_PREV),
             flags
         )
         builder.addAction(
@@ -233,7 +268,7 @@ class ListenKeepAliveService : Service() {
         val playPauseIntent = PendingIntent.getService(
             this,
             REQUEST_PLAY_PAUSE,
-            Intent(this, ListenKeepAliveService::class.java).apply { action = ACTION_PLAY_PAUSE },
+            actionIntent(ACTION_PLAY_PAUSE),
             flags
         )
         builder.addAction(
@@ -244,11 +279,11 @@ class ListenKeepAliveService : Service() {
             ).build()
         )
 
-        // 下一章 / 下一集
+        // 下一章
         val nextIntent = PendingIntent.getService(
             this,
             REQUEST_NEXT,
-            Intent(this, ListenKeepAliveService::class.java).apply { action = ACTION_NEXT },
+            actionIntent(ACTION_NEXT),
             flags
         )
         builder.addAction(
@@ -263,7 +298,7 @@ class ListenKeepAliveService : Service() {
         val stopIntent = PendingIntent.getService(
             this,
             REQUEST_STOP,
-            Intent(this, ListenKeepAliveService::class.java).apply { action = ACTION_STOP },
+            actionIntent(ACTION_STOP),
             flags
         )
         builder.addAction(
@@ -337,6 +372,23 @@ class ListenKeepAliveService : Service() {
         }
     }
 
+    /**
+     * 通知按钮 Intent：带 owner + generation，并且把 token 编进 data URI。
+     * PendingIntent 的相等判断不看 extras，只靠 requestCode/action 的话
+     * FLAG_UPDATE_CURRENT 会把旧按钮的 extras 原地改成新 token；带上 data
+     * 之后新旧 token 是两个独立 PendingIntent，旧通知按钮仍携带旧 token，
+     * 在 onStartCommand 里会被拒绝。
+     */
+    private fun actionIntent(action: String): Intent =
+        Intent(this, ListenKeepAliveService::class.java).apply {
+            this.action = action
+            putExtra(EXTRA_OWNER, currentOwner)
+            putExtra(EXTRA_GENERATION, currentGeneration)
+            data = Uri.parse(
+                "fqapp://listen/${Uri.encode(currentOwner.orEmpty())}/$currentGeneration/$action"
+            )
+        }
+
     /** 点击通知卡片 / 系统媒体卡片都拉起主界面。 */
     private fun contentIntent(): PendingIntent? {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
@@ -359,20 +411,28 @@ class ListenKeepAliveService : Service() {
         mediaSession?.let { return it }
         val session = MediaSessionCompat(this, MEDIA_SESSION_TAG)
         session.setCallback(object : MediaSessionCompat.Callback() {
-            override fun onPlay() = NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_PLAY_PAUSE)
+            override fun onPlay() = dispatchCurrentAction(ACTION_NAME_PLAY_PAUSE)
 
-            override fun onPause() = NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_PLAY_PAUSE)
+            override fun onPause() = dispatchCurrentAction(ACTION_NAME_PLAY_PAUSE)
 
-            override fun onSkipToPrevious() = NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_PREV)
+            override fun onSkipToPrevious() = dispatchCurrentAction(ACTION_NAME_PREV)
 
-            override fun onSkipToNext() = NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_NEXT)
+            override fun onSkipToNext() = dispatchCurrentAction(ACTION_NAME_NEXT)
 
-            override fun onStop() = NativePlayerPlugin.dispatchNotificationAction(ACTION_NAME_STOP)
+            override fun onStop() = dispatchCurrentAction(ACTION_NAME_STOP)
         })
         session.setSessionActivity(contentIntent())
         session.isActive = true
         mediaSession = session
         return session
+    }
+
+    private fun dispatchCurrentAction(action: String) {
+        NativePlayerPlugin.dispatchNotificationAction(
+            action,
+            currentOwner,
+            currentGeneration,
+        )
     }
 
     /**
@@ -440,6 +500,8 @@ class ListenKeepAliveService : Service() {
         const val EXTRA_DURATION_MS = "durationMs"
         const val EXTRA_SPEED = "speed"
         const val EXTRA_COVER_URL = "coverUrl"
+        const val EXTRA_OWNER = "owner"
+        const val EXTRA_GENERATION = "generation"
 
         const val ACTION_PLAY_PAUSE = "com.fqapp.fqapp.ACTION_PLAY_PAUSE"
         const val ACTION_PREV = "com.fqapp.fqapp.ACTION_PREV"

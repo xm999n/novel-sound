@@ -15,7 +15,7 @@ import 'package:fqapp/widgets/home/home_shelf.dart';
 /// 版式细节（卡片三行字、榜单名次、分区头）在 home_card_test.dart，这里只
 /// 钉住页面组合与网络行为。
 void main() {
-  testWidgets('推荐页只画书：混排里的短剧不进书架', (tester) async {
+  testWidgets('推荐页只画书：混排里的听书不进书架', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
@@ -40,7 +40,7 @@ void main() {
                     String? sessionId,
                   }) async => HomepagePage(
                     items: [
-                      item('v1', '短剧一', 'video'),
+                      item('a1', '听书一', 'audio'),
                       item('b1', '小说一', 'book'),
                     ],
                     nextOffset: null,
@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('小说一'), findsOneWidget);
-    expect(find.text('短剧一'), findsNothing);
+    expect(find.text('听书一'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -228,7 +228,7 @@ void main() {
 
       // 页面本身不再被夹住：宽度等于窗口宽度。
       expect(tester.getSize(find.byType(HomePage)).width, 2560);
-      // 网格按短剧那套口径铺列（一格 190dp），封在 9 列。固定断点时代这里只有
+      // 网格按 190dp 卡宽铺列，封在 9 列。固定断点时代这里只有
       // 5 列；按卡宽反推而不封顶的话会给 13 列，一屏四十本小书扫起来只剩色块。
       final grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
       final columns =

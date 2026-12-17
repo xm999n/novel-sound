@@ -95,8 +95,22 @@ class ChapterDownload extends ValueNotifier<ChapterDownloadState> {
         .skip(startIndex.clamp(0, ordered.length))
         .take(count <= 0 ? 0 : count)
         .toList(growable: false);
-    final operation = _downloadChapters(
+    return startChapters(
       chapters,
+      pin: pin,
+      includeIllustrations: includeIllustrations,
+    );
+  }
+
+  /// Downloads an explicit chapter selection, e.g. chapters picked in the
+  /// searchable multi-select sheet.
+  Future<void> startChapters(
+    List<Chapter> chapters, {
+    bool pin = false,
+    bool includeIllustrations = false,
+  }) {
+    final operation = _downloadChapters(
+      List<Chapter>.unmodifiable(chapters),
       pin: pin,
       includeIllustrations: includeIllustrations,
     );

@@ -62,10 +62,10 @@ void main() {
       );
     });
 
-    test('seriesId wins over id and local ids keep their shape', () {
-      final episode = _item(id: 'episode-7', kind: 'video', seriesId: '9');
-      expect(ShelfIdentity.contentKeyOf(episode), 'video:9');
-      expect(ShelfIdentity.storageKeyOf(episode), 'shelf_v1:video:9');
+    test('contentKeyOf uses kind and id and local ids keep their shape', () {
+      final manga = _item(id: 'manga-7', kind: 'manga');
+      expect(ShelfIdentity.contentKeyOf(manga), 'manga:manga-7');
+      expect(ShelfIdentity.storageKeyOf(manga), 'shelf_v1:manga:manga-7');
 
       final local = _item(id: 'local_1700000000000_ab12');
       expect(
@@ -186,7 +186,6 @@ void main() {
 MediaItem _item({
   required String id,
   String kind = 'book',
-  String? seriesId,
   String source = 'fanqie',
 }) => MediaItem(
   id: id,
@@ -196,6 +195,5 @@ MediaItem _item({
   badge: '',
   ep: '',
   kind: kind,
-  seriesId: seriesId,
   source: source,
 );

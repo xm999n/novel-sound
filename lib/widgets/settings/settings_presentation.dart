@@ -21,7 +21,6 @@ IconData settingsPresentationIcon(String title, IconData fallback) =>
       '外观设置' || '主题风格' => LucideIcons.palette,
       '阅读设置' => LucideIcons.book_open,
       '听书设置' => LucideIcons.headphones,
-      '短剧设置' => LucideIcons.film,
       '网络设置' || '接口服务' => LucideIcons.wifi,
       '功能设置' => LucideIcons.sliders_horizontal,
       '数据管理' => LucideIcons.folder,

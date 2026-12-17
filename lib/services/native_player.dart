@@ -9,11 +9,10 @@ import 'package:flutter/services.dart';
 
 import 'app_log.dart';
 import 'desktop_platform.dart'
-    show isIOSPlatform, isMediaDesktop, isWindowsDesktop;
+    show isAndroidPlatform, isIOSPlatform, isMediaDesktop, isWindowsDesktop;
 import 'ios_audio_session.dart';
 import 'audio_preferences.dart';
 import 'linux_platform.dart' show isLinuxDesktop;
-import 'player_preferences.dart';
 
 // Codec metadata only; exception chains are logged separately with URL redaction.
 final _decoderToken = RegExp(r'^[A-Za-z0-9_.+/-]{1,160}$');
@@ -78,8 +77,6 @@ class NativePlaybackException implements Exception {
   final bool? playWhenReady;
   final double? playbackRate;
   final double? volume;
-  final String? videoDecoderName;
-  final bool isVideoDecoderError;
 
   const NativePlaybackException(
     this.message, {
@@ -89,8 +86,6 @@ class NativePlaybackException implements Exception {
     this.playWhenReady,
     this.playbackRate,
     this.volume,
-    this.videoDecoderName,
-    this.isVideoDecoderError = false,
   });
 
   factory NativePlaybackException.fromEvent(Object? value) {
@@ -116,12 +111,6 @@ class NativePlaybackException implements Exception {
         volume: value['volume'] is num
             ? (value['volume'] as num).toDouble()
             : null,
-        videoDecoderName:
-            value['videoDecoderName'] is String &&
-                _decoderToken.hasMatch(value['videoDecoderName'] as String)
-            ? value['videoDecoderName'] as String
-            : null,
-        isVideoDecoderError: value['isVideoDecoderError'] == true,
       );
     }
     // Creation/probe errors and older hosts still send a plain string.
@@ -172,20 +161,16 @@ class NativePlaybackStatistics {
 class NativePlayer {
   NativePlayer({this.audioOnly = false});
 
-  /// A one-player override. Unlike the saved preference this forbids hardware
-  /// fallback when a runtime recovery requires a software decoder.
-  String? decoderOverride;
-
   static const _channel = AppMethodChannel('fqapp/native_player');
   static const _events = AppEventChannel('fqapp/native_player/events');
   static const _methodTimeout = Duration(seconds: 10);
   static const _createTimeout = Duration(seconds: 25);
 
-  /// The app's listening owner coordinates audio with video playback. The
-  /// generation below cancels a pending play if another player pauses it.
+  /// The app's listening owner coordinates audio with other playback owners.
+  /// The generation below cancels a pending play if another player pauses it.
   static Future<void> Function(NativePlayer)? beforePlay;
 
-  // Videos are eligible only while their playback UI owns a control handler.
+  // Other playback is eligible only while its UI owns a control handler.
   static NativePlayer? _desktopPlaybackTarget;
   Object? _desktopPlaybackOwner;
   Future<void> Function()? _desktopPlaybackAction;
@@ -233,6 +218,8 @@ class NativePlayer {
   static String? _remoteOwner;
   static String? _remoteChapterId;
   static int _foregroundGeneration = 0;
+  static String? _notificationOwner;
+  static int? _notificationGeneration;
   static bool ownsRemoteOwner(String owner) => _remoteOwner == owner;
   static final _remoteHandlers =
       <
@@ -397,6 +384,28 @@ class NativePlayer {
             : raw is String
             ? raw
             : null;
+        if (isAndroidPlatform) {
+          if (raw is! Map) return null;
+          final owner = raw['owner'];
+          final generation = raw['generation'];
+          if (owner is! String ||
+              owner != _remoteOwner ||
+              owner != _notificationOwner) {
+            return null;
+          }
+          if (generation is! int || generation != _notificationGeneration) {
+            return null;
+          }
+          final handler = _remoteHandlers[owner];
+          if (handler == null || action == null) return null;
+          if (action == 'seekTo') {
+            final positionMs = raw['positionMs'];
+            if (positionMs is int) handler.seek?.call(positionMs);
+          } else {
+            handler.action?.call(action);
+          }
+          return null;
+        }
         if (isLinuxDesktop) {
           if (raw is! Map || raw['owner'] != _remoteOwner) return null;
           final chapterId = raw['chapterId'];
@@ -486,9 +495,7 @@ class NativePlayer {
   int _appliedSeekGeneration = 0;
   int _playWhenReadyGeneration = 0;
 
-  /// 是否纯音频（听书）。原生侧据此决定倍速用哪种变速实现：视频/短剧
-  /// 仍用 Media3 内建的 Sonic，否则视频倍速会跟着变（音频处理与视频渲染
-  /// 必须同步走同一套计时）。见 issue #129。
+  /// 是否纯音频（听书）。原生侧据此决定倍速用哪种变速实现，见 issue #129。
   final bool audioOnly;
   AudioRateEngine? _audioRateEngine;
 
@@ -587,13 +594,8 @@ class NativePlayer {
             'keyHex': keyHex,
             // 起播位置：原生在 prepare() 前应用，省一次「先按 0 开流再 seek」。
             if (startMs != null && startMs > 0) 'startPositionMs': startMs,
-            // 解码器偏好必须是**已解析的值**：create 在起播关键路径上，await 读盘会让没有
-            // 初始化插件的测试与冷启动挂住；由 `DecoderPreferenceCache` 在启动/变更时维护。
-            'videoDecoder': DecoderPreferenceCache.current.name,
-            if (decoderOverride != null) 'decoderOverride': decoderOverride,
-            // 纯音频播放器才带上变速引擎：视频用内建 Sonic（音频与视频必须同步计时），
-            // 只有听书能选系统混音器变速（issue #129）。值同样取内存里的偏好（启动时
-            // load 过），理由与解码器偏好相同：起播路径上不能 await 读盘。
+            // 只有听书能选系统混音器变速（issue #129）。值取内存里的偏好
+            //（启动时 load 过），起播路径上不能 await 读盘。
             if (audioOnly) ...{
               'audioOnly': true,
               'audioRateEngine': _audioRateEngine!.name,
@@ -872,20 +874,25 @@ class NativePlayer {
     int durationMs = 0,
     double speed = 1,
     String? owner,
+    int generation = 0,
     bool seeked = false,
     int? linuxPlayerId,
     bool linuxTts = false,
     double minimumRate = 0.5,
     double maximumRate = 3,
   }) async {
-    if ((isLinuxDesktop || isIOSPlatform) &&
+    if ((isLinuxDesktop || isIOSPlatform || isAndroidPlatform) &&
         (owner == null || owner != _remoteOwner)) {
       return;
     }
     if (isIOSPlatform && !IosAudioSession.hasOwner && owner != null) {
       claimRemoteOwner(owner);
     }
-    final generation = ++_foregroundGeneration;
+    if (isAndroidPlatform && owner != null) {
+      _notificationOwner = owner;
+      _notificationGeneration = generation;
+    }
+    final foregroundGeneration = ++_foregroundGeneration;
     _remoteChapterId = chapterId;
     try {
       Map? settings;
@@ -893,7 +900,8 @@ class NativePlayer {
         settings = await AppMethodChannel(
           linuxTts ? 'fqapp/system_tts' : 'fqapp/native_player',
         ).invokeMethod<Map>('getPlaybackSettings', {'id': linuxPlayerId});
-        if (owner != _remoteOwner || generation != _foregroundGeneration) {
+        if (owner != _remoteOwner ||
+            foregroundGeneration != _foregroundGeneration) {
           return;
         }
       }
@@ -903,6 +911,10 @@ class NativePlayer {
       // the fire-and-forget call is still in flight at test end.
       await _channel.invokeMethod<void>('startListenForeground', {
         if (isIOSPlatform) 'owner': owner,
+        if (isAndroidPlatform) ...{
+          'owner': owner,
+          'generation': generation,
+        },
         if (isLinuxDesktop) ...{
           'owner': owner,
           'chapterId': chapterId,
@@ -931,6 +943,10 @@ class NativePlayer {
   }
 
   static Future<void> stopListenForeground({String? owner}) async {
+    if (isAndroidPlatform) {
+      _notificationOwner = null;
+      _notificationGeneration = null;
+    }
     try {
       // Same as startListenForeground: no .timeout(), see above.
       await _channel.invokeMethod<void>(
@@ -1096,7 +1112,6 @@ class NativePlayer {
             'errorCode': error.errorCode,
             'httpStatusCode': error.httpStatusCode,
             'positionMs': error.positionMs,
-            'videoDecoderName': error.videoDecoderName,
             ..._safeDecoderDiagnostics(value is Map ? value['decoder'] : null),
           }),
         );

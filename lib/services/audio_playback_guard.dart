@@ -260,6 +260,7 @@ void _handleChapterCompleted(
         'skip_outro=${c._skipOutroFired}',
   );
   _cancelTrackRecovery(c);
+  c._completedGeneration = generation;
   final shouldAdvance = c._wantPlay && c._autoAdvance;
   c._update(() {
     c._completed = true;

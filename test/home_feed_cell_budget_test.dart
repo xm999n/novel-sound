@@ -24,12 +24,12 @@ void main() {
 
   MediaItem card(String id) => MediaItem(
     id: id,
-    title: '剧 $id',
+    title: '书 $id',
     cover: '',
     author: '',
     badge: '',
     ep: '',
-    kind: 'video',
+    kind: 'book',
   );
 
   test(

@@ -194,7 +194,7 @@ void main() {
     test('非小说类型不走这条路', () async {
       expect(
         await cachedBookForOfflineOpen(
-          itemOf('video'),
+          itemOf('audio'),
           cache: await cacheWith('book'),
           connectivity: (online: false, metered: false),
         ),

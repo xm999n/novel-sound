@@ -21,7 +21,6 @@ import 'package:fqapp/pages/text_replacement_page.dart';
 import 'package:fqapp/pages/theme_page.dart';
 import 'package:fqapp/services/app_theme_style.dart';
 import 'package:fqapp/services/desktop_platform.dart';
-import 'package:fqapp/services/drama_feature_preferences.dart';
 import 'package:fqapp/services/library_store.dart';
 import 'package:fqapp/services/shelf_group_store.dart';
 import 'package:fqapp/services/shelf_store.dart';
@@ -41,7 +40,7 @@ import 'support/fakes.dart';
 /// 移动端壳层的页面容器是 Stack + Offstage：当前 tab 是唯一 offstage=false
 /// 的页（替代原 LazyIndexedStack.index / PageController.page）。
 int rootTab(WidgetTester tester, {bool skipOffstage = true}) {
-  for (var i = 0; i < 4; i++) {
+  for (var i = 0; i < 3; i++) {
     final finder = find.byKey(
       ValueKey('root-tab-offstage-$i'),
       skipOffstage: skipOffstage,
@@ -74,46 +73,6 @@ void main() {
     if (hiveDirectory.existsSync()) {
       await hiveDirectory.delete(recursive: true);
     }
-  });
-
-  testWidgets('短剧开关实时更新首页分类和底部导航', (tester) async {
-    final preferences = DramaFeaturePreferences.instance;
-    addTearDown(() => preferences.enabled.value = true);
-    await pumpReaderWidget(
-      tester,
-      _withFakeHome(
-        FqApp(initializer: _isolatedStartup, backendStarter: () async {}),
-      ),
-    );
-    await pumpReaderAndSettle(tester);
-    Finder homeTab(String label) =>
-        find.descendant(of: find.byType(HomePage), matching: find.text(label));
-    final dock = find.byType(ShellDock);
-    final dockDrama = find.descendant(of: dock, matching: find.text('短剧'));
-    expect(dockDrama, findsOneWidget);
-    expect(homeTab('短剧'), findsOneWidget);
-    expect(homeTab('漫剧'), findsOneWidget);
-    await tester.tap(homeTab('短剧'));
-    await pumpReaderAndSettle(tester);
-
-    await preferences.setEnabled(false);
-    await pumpReaderAndSettle(tester);
-    expect(dockDrama, findsNothing);
-    expect(homeTab('短剧'), findsNothing);
-    expect(homeTab('漫剧'), findsNothing);
-    expect(homeTab('漫画'), findsOneWidget);
-    expect(rootTab(tester), 0);
-    expect(
-      (await SharedPreferences.getInstance()).getBool('drama_feature_enabled'),
-      isFalse,
-    );
-    expect(tester.takeException(), isNull);
-
-    await preferences.setEnabled(true);
-    await pumpReaderAndSettle(tester);
-    expect(dockDrama, findsOneWidget);
-    expect(homeTab('短剧'), findsOneWidget);
-    expect(homeTab('漫剧'), findsOneWidget);
   });
 
   testWidgets('tablet navigation follows the preference and window width', (
@@ -151,14 +110,14 @@ void main() {
     expect(rail, findsOneWidget);
     await tester.tap(find.descendant(of: rail, matching: find.text('书架')));
     await pumpReaderAndSettle(tester);
-    expect(rootTab(tester), 2);
+    expect(rootTab(tester), 1);
     expect(tester.takeException(), isNull);
 
     tester.view.physicalSize = const Size(500, 768);
     await pumpReaderAndSettle(tester);
     expect(rail, findsNothing);
     expect(find.byType(ShellDock), findsOneWidget);
-    expect(rootTab(tester), 2);
+    expect(rootTab(tester), 1);
     expect(identical(tester.state(find.byType(RootShell)), shell), isTrue);
     expect(tester.takeException(), isNull);
   });
@@ -215,7 +174,7 @@ void main() {
     expect(find.byType(MinePage), findsOneWidget);
     final mineState = tester.state(find.byType(MinePage));
     final currentTab = rootTab(tester);
-    expect(currentTab, 3);
+    expect(currentTab, 2);
 
     final chapterLoads = <String>[];
     Future<String> loadChapter(Chapter chapter) async {

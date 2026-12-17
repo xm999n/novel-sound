@@ -4,18 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/widgets/home/home_media_card.dart';
 
-/// Card shapes mirror a live 漫剧 homepage payload: `tag_info` rides on the card
+/// Card shapes mirror a live homepage payload: `tag_info` rides on the card
 /// object beside title/cover and carries its own label plus both gradients.
 Map<String, dynamic> _card({
   required String title,
   Map<String, dynamic>? tagInfo,
 }) => {
-  'video_data': [
+  'book_data': [
     {
-      'title': title,
+      'book_id': '7679385177390337048',
+      'book_name': title,
       'cover': 'https://example.test/$title.jpg',
-      'episode_cnt': '66',
-      'vid': '7679385177390337048',
       'tag_info': ?tagInfo,
     },
   ],
@@ -119,7 +118,7 @@ void main() {
 
     test('hasColors separates badges from plain labels', () {
       // Search results carry the kind label in the same field with no colours.
-      expect(const MediaTag(text: '漫剧').hasColors, isFalse);
+      expect(const MediaTag(text: '漫画').hasColors, isFalse);
       expect(
         const MediaTag(text: '上新', lightColors: ['#00B876']).hasColors,
         isTrue,
@@ -156,8 +155,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Built through parseMediaItems, which is the real path: it merges each
-    // `video_data` child into its parent card before parsing.
+    // Built through parseMediaItems, which is the real path: it reads each
+    // card's `tag_info` before parsing.
     MediaItem itemWith(Map<String, dynamic>? tagInfo) =>
         parseMediaItems(_card(title: '测试', tagInfo: tagInfo)).single;
 
@@ -230,7 +229,7 @@ void main() {
   });
 
   group('real feed shapes', () {
-    // Recorded from a live 漫剧 homepage response: tag_info rides beside
+    // Recorded from a live homepage response: tag_info rides beside
     // title/cover and only ever carries coloured badges there.
     test('home feed tags are all coloured badges', () {
       final items = parseMediaItems({
@@ -239,11 +238,11 @@ void main() {
             {
               'cell_data': [
                 {
-                  'video_data': [
+                  'book_data': [
                     {
-                      'title': '三天后穿越古代，我贷款搬空商城！',
+                      'book_id': '7679385177390337048',
+                      'book_name': '三天后穿越古代，我贷款搬空商城！',
                       'cover': 'https://example.test/a.jpg',
-                      'vid': '7679385177390337048',
                       'tag_info': {
                         'text': '上新',
                         'bg_color': ['#00B876', '#15D791'],
@@ -253,11 +252,11 @@ void main() {
                   ],
                 },
                 {
-                  'video_data': [
+                  'book_data': [
                     {
-                      'title': '糯糯下山，师兄们都慌了',
+                      'book_id': '7678549304226614297',
+                      'book_name': '糯糯下山，师兄们都慌了',
                       'cover': 'https://example.test/b.jpg',
-                      'vid': '7678549304226614297',
                       'tag_info': {
                         'text': '爆款',
                         'bg_color': ['#F44018', '#FF6459'],
@@ -283,9 +282,9 @@ void main() {
           {
             'data': [
               {
-                'title': '作死系统，非要让我去闯祸',
+                'book_id': '1',
+                'book_name': '作死系统，非要让我去闯祸',
                 'cover': 'https://example.test/c.jpg',
-                'vid': '1',
                 'tag_info': {
                   'text': '上新',
                   'bg_color': ['#00B876', '#15D791'],
@@ -298,9 +297,9 @@ void main() {
                 ],
               },
               {
-                'title': '九渊',
+                'book_id': '2',
+                'book_name': '九渊',
                 'cover': 'https://example.test/d.jpg',
-                'vid': '2',
                 'tag_info': {'text': '小说改编'},
                 'cover_tag_info_list': [
                   {'text': '小说改编'},

@@ -249,8 +249,7 @@ String formatMineTopBookMeta(Map<String, dynamic> entry) {
   final opened = DateTime.fromMillisecondsSinceEpoch(time);
   return [
     homeKindLabel(kind),
-    if (episode != null)
-      isVideoKind(kind) ? '看到第${episode + 1}集' : '读到第${episode + 1}章',
+    if (episode != null) '读到第${episode + 1}章',
     if (time > 0) '最近 ${opened.month}月${opened.day}日',
   ].join(' · ');
 }

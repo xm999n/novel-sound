@@ -9,10 +9,18 @@ import '../services/plugin_manager.dart';
 import 'home/home_design.dart';
 import 'home/home_hero.dart';
 
-/// Compact first-class book source switcher capsule for the home top bar.
-/// Matches the top-right category capsule geometry and palette in [HomeHero].
+/// Compact first-class book source switcher for the home and search bars.
 class BookSourceSwitcherChip extends StatelessWidget {
-  const BookSourceSwitcherChip({super.key});
+  const BookSourceSwitcherChip({
+    super.key,
+    this.embedded = false,
+    this.onChanged,
+  });
+
+  final bool embedded;
+
+  /// Called after a different book source is selected.
+  final VoidCallback? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -24,18 +32,82 @@ class BookSourceSwitcherChip extends StatelessWidget {
       builder: (context, _) {
         final activeLegado = LegadoSourceStore.instance.activeSource;
         final activePlugin = PluginManager.instance.activePlugin;
-        final palette = HomePalette.of(context);
-        final minimal = palette.isMinimal;
-        final height = minimal ? 44.0 : HomeHero.searchBarHeight;
-        final radius = minimal ? 16.0 : HomeHero.searchBarRadius;
-        final border = minimal
-            ? Border.all(color: palette.line, width: 0.6)
-            : null;
-
+        final cs = Theme.of(context).colorScheme;
         final isLegado = activeLegado != null;
         final isPlugin = !isLegado && activePlugin != null;
-        final label =
-            activeLegado?.bookSourceName ?? activePlugin?.name ?? '默认书源';
+        final label = isLegado
+            ? activeLegado.bookSourceName
+            : (isPlugin ? activePlugin.name : '默认书源');
+
+        void openSwitcher() {
+          showBookSourceSwitcherSheet(context, onSourceChanged: onChanged);
+        }
+
+        if (!embedded) {
+          final bgColor = isLegado
+              ? cs.secondaryContainer
+              : (isPlugin
+                    ? cs.primaryContainer
+                    : cs.surfaceContainerHighest.withValues(alpha: 0.72));
+          final fgColor = isLegado
+              ? cs.onSecondaryContainer
+              : (isPlugin ? cs.onPrimaryContainer : cs.onSurfaceVariant);
+          return Material(
+            key: const Key('home_source_switcher_button'),
+            color: bgColor,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: openSwitcher,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isLegado
+                          ? Icons.code
+                          : (isPlugin
+                                ? (activePlugin.isOfficial
+                                      ? Icons.verified_outlined
+                                      : Icons.extension_outlined)
+                                : Icons.menu_book_outlined),
+                      size: 14,
+                      color: fgColor,
+                    ),
+                    const SizedBox(width: 4),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 128),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: fgColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.keyboard_arrow_down, size: 15, color: fgColor),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        final palette = HomePalette.of(context);
+        final minimal = palette.isMinimal;
+        final usesDefaultSource = activeLegado == null && activePlugin == null;
+        final compactEmbedded = usesDefaultSource;
+        final height = HomeHero.searchBarHeight;
+        final radius = HomeHero.searchBarRadius;
+        final border = Border.all(color: palette.line, width: 0.8);
         final icon = isLegado
             ? LucideIcons.code_xml
             : (isPlugin
@@ -44,40 +116,57 @@ class BookSourceSwitcherChip extends StatelessWidget {
                         : LucideIcons.layers)
                   : LucideIcons.book_open);
 
-        return GestureDetector(
-          key: const Key('home_source_switcher_button'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => showBookSourceSwitcherSheet(context),
-          child: Container(
-            height: height,
-            padding: EdgeInsets.symmetric(horizontal: minimal ? 12 : 10),
-            decoration: BoxDecoration(
-              color: palette.searchBar,
-              borderRadius: BorderRadius.circular(radius),
-              border: border,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: minimal ? 16 : 15,
-                  color: minimal ? palette.muted : palette.ink,
-                ),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: minimal ? FontWeight.w500 : null,
-                      color: palette.ink,
-                    ),
+        return Semantics(
+          button: true,
+          label: '当前书源：$label，切换书源',
+          onTap: openSwitcher,
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: const Key('home_source_switcher_button'),
+            behavior: HitTestBehavior.opaque,
+            onTap: openSwitcher,
+            child: Container(
+              width: compactEmbedded ? height : null,
+              height: height,
+              padding: EdgeInsets.symmetric(horizontal: compactEmbedded ? 0 : 8),
+              decoration: BoxDecoration(
+                color: palette.searchBar,
+                borderRadius: BorderRadius.circular(radius),
+                border: border,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: compactEmbedded
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                children: [
+                  Icon(
+                    icon,
+                    size: minimal ? 16 : 15,
+                    color: palette.ink,
                   ),
-                ),
-              ],
+                  SizedBox(width: compactEmbedded ? 2 : 4),
+                  if (!compactEmbedded)
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 3),
+                  Icon(
+                    LucideIcons.chevron_down,
+                    size: 11,
+                    color: palette.muted,
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -86,12 +175,23 @@ class BookSourceSwitcherChip extends StatelessWidget {
   }
 }
 
-Future<void> showBookSourceSwitcherSheet(BuildContext context) async {
+Future<void> showBookSourceSwitcherSheet(
+  BuildContext context, {
+  VoidCallback? onSourceChanged,
+}) async {
   await Future.wait([
     PluginManager.instance.init(),
     LegadoSourceStore.instance.init(),
   ]);
   if (!context.mounted) return;
+
+  void notifySourceChanged(bool changed) {
+    if (!changed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onSourceChanged?.call();
+    });
+  }
+
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -191,11 +291,14 @@ Future<void> showBookSourceSwitcherSheet(BuildContext context) async {
                             ? current
                             : null,
                         onTap: () async {
+                          final changed =
+                              activePlugin != null || activeLegado != null;
                           await PluginManager.instance.setActiveSource(null);
                           await LegadoSourceStore.instance.setActiveSource(
                             null,
                           );
                           if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                          notifySourceChanged(changed);
                         },
                       ),
                       Padding(
@@ -229,6 +332,9 @@ Future<void> showBookSourceSwitcherSheet(BuildContext context) async {
                                 ? current
                                 : null,
                             onTap: () async {
+                              final changed =
+                                  activeLegado != null ||
+                                  activePlugin?.id != plugin.id;
                               await PluginManager.instance.setActiveSource(
                                 plugin.id,
                               );
@@ -236,6 +342,7 @@ Future<void> showBookSourceSwitcherSheet(BuildContext context) async {
                                 null,
                               );
                               if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                              notifySourceChanged(changed);
                             },
                           )
                       else
@@ -297,6 +404,10 @@ Future<void> showBookSourceSwitcherSheet(BuildContext context) async {
                                 ? current
                                 : null,
                             onTap: () async {
+                              final changed =
+                                  activePlugin != null ||
+                                  activeLegado?.bookSourceUrl !=
+                                      src.bookSourceUrl;
                               await LegadoSourceStore.instance.setActiveSource(
                                 src.bookSourceUrl,
                               );
@@ -304,6 +415,7 @@ Future<void> showBookSourceSwitcherSheet(BuildContext context) async {
                                 null,
                               );
                               if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                              notifySourceChanged(changed);
                             },
                           ),
                         Align(

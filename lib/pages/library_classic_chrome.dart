@@ -47,8 +47,7 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
       _activeFiltersForTab(tab) > 0 ||
       _categoryForTab(tab) != ShelfCategory.all ||
       (tab != 1 && _hasShelfSearch) ||
-      (tab == 0 && _shelfKindFilter != null) ||
-      (tab == 2 && _collectionFilter != null);
+      (tab == 0 && _shelfKindFilter != null);
 
   void _setClassicLayout(BookshelfLayout layout) {
     unawaited(
@@ -277,23 +276,6 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
             }
             final stacked =
                 !wide || MediaQuery.textScalerOf(context).scale(1) > 1.4;
-            final collectionFilters = Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (value, label) in const [
-                  (null, '全部'),
-                  ('video', '短剧'),
-                  ('manju', '漫剧'),
-                ])
-                  HomeChip(
-                    key: Key('library-collection-filter-${value ?? 'all'}'),
-                    label: label,
-                    selected: _collectionFilter == value,
-                    onTap: () => setState(() => _collectionFilter = value),
-                  ),
-              ],
-            );
             final shelfFilters = Row(
               children: [
                 _classicTodayPill(palette),
@@ -311,13 +293,15 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
               onChanged: _setClassicLayout,
             );
             if (!stacked) {
-              return Row(
-                children: [
-                  Expanded(child: tab == 0 ? shelfFilters : collectionFilters),
-                  const SizedBox(width: 8),
-                  layouts,
-                ],
-              );
+              return tab == 0
+                  ? Row(
+                      children: [
+                        Expanded(child: shelfFilters),
+                        const SizedBox(width: 8),
+                        layouts,
+                      ],
+                    )
+                  : Align(alignment: Alignment.centerRight, child: layouts);
             }
             if (tab == 0) {
               return Column(
@@ -343,14 +327,7 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
                 ],
               );
             }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                collectionFilters,
-                const SizedBox(height: 4),
-                Align(alignment: Alignment.centerRight, child: layouts),
-              ],
-            );
+            return Align(alignment: Alignment.centerRight, child: layouts);
           },
         ),
         if (tab == 0) ...[
@@ -361,8 +338,6 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
             onChanged: (value) => setState(() => _shelfKindFilter = value),
           ),
           _buildShelfSearchBar(0),
-        ] else if (tab == 2) ...[
-          _buildShelfSearchBar(2),
         ],
       ],
     ),
@@ -377,18 +352,7 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
       if (tab == 0) ...[
         _classicGroupChip(palette, tab, showChevron: true),
         _classicTodayText(palette),
-      ] else
-        for (final (value, label) in const [
-          (null, '全部'),
-          ('video', '短剧'),
-          ('manju', '漫剧'),
-        ])
-          HomeChip(
-            key: Key('library-collection-filter-${value ?? 'all'}'),
-            label: label,
-            selected: _collectionFilter == value,
-            onTap: () => setState(() => _collectionFilter = value),
-          ),
+      ],
       _ClassicLayoutPicker(
         current: _classicLayout.value,
         palette: palette,
@@ -517,7 +481,7 @@ mixin _LibraryClassicChrome on _LibraryShelfViews {
         Expanded(
           child: Center(
             child: Text(
-              '已选择 ${_selected.length} ${_tab == 2 ? '部' : '本'}',
+              '已选择 ${_selected.length} 本',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,

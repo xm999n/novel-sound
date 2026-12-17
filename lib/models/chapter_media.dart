@@ -31,7 +31,7 @@ class AudioSource {
   ///
   /// Hearing-native albums are answered with cenc-aes-ctr streams; the backend
   /// derives this key from `encrypt_info.spade_a` and the native player feeds
-  /// it to the same AES-CTR path the short-play episodes already use.
+  /// it to the existing AES-CTR path.
   final String keyHex;
 }
 

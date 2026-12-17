@@ -19,7 +19,6 @@ import '../widgets/home/home_shelf.dart';
 import '../widgets/home/home_skeleton.dart';
 import '../widgets/home/home_tab_bar.dart';
 import '../widgets/plugin_capability_degraded.dart';
-import 'drama_page.dart';
 import 'legado_book_pages.dart';
 import 'plugin_novel_pages.dart';
 import 'search_page.dart';
@@ -32,11 +31,20 @@ Future<void> openBookSourceSearch(
   BuildContext context, {
   String initialQuery = '',
   NavigatorState? navigator,
+  bool replace = false,
 }) async {
   final nav = navigator ?? Navigator.of(context);
+  Future<void> navigate(Route<void> route) async {
+    if (replace) {
+      await nav.pushReplacement(route);
+    } else {
+      await nav.push(route);
+    }
+  }
+
   final activeLegado = LegadoSourceStore.instance.activeSource;
   if (activeLegado != null) {
-    await nav.push<void>(
+    await navigate(
       MaterialPageRoute<void>(
         builder: (_) => LegadoSearchPage(
           initialSource: activeLegado,
@@ -48,7 +56,7 @@ Future<void> openBookSourceSearch(
   }
   final active = PluginManager.instance.activePlugin;
   if (active != null) {
-    await nav.push<void>(
+    await navigate(
       MaterialPageRoute<void>(
         builder: (_) => active.supportsSearch
             ? PluginNovelSearchPage(plugin: active, initialQuery: initialQuery)
@@ -57,13 +65,12 @@ Future<void> openBookSourceSearch(
     );
     return;
   }
-  await nav.push<void>(
-    SearchRoute.open<void>(
-      context,
-      builder: (_) =>
-          SearchPage(initialQuery: initialQuery.isEmpty ? null : initialQuery),
-    ),
+  final route = SearchRoute.open<void>(
+    context,
+    builder: (_) =>
+        SearchPage(initialQuery: initialQuery.isEmpty ? null : initialQuery),
   );
+  await navigate(route);
 }
 
 /// Media channels supported across first-class plugin book sources.
@@ -84,8 +91,6 @@ class PluginMediaChannel {
       'novel' => plugin.supportsHome || plugin.supportsNovelFullChain,
       'short_story' => plugin.hasCapability('short_story'),
       'audio' => plugin.supportsAudio,
-      'drama' => plugin.supportsDrama || plugin.supportsDiscover,
-      'motion_comic' => plugin.supportsMotionComic,
       'comic' => plugin.supportsComic,
       _ => plugin.supportsHome,
     };
@@ -99,16 +104,6 @@ const List<PluginMediaChannel> kPluginMediaChannels = [
     icon: Icons.auto_awesome_outlined,
   ),
   PluginMediaChannel(id: 'novel', label: '小说', icon: Icons.menu_book_outlined),
-  PluginMediaChannel(
-    id: 'drama',
-    label: '短剧',
-    icon: Icons.smart_display_outlined,
-  ),
-  PluginMediaChannel(
-    id: 'motion_comic',
-    label: '漫剧',
-    icon: Icons.movie_filter_outlined,
-  ),
   PluginMediaChannel(
     id: 'comic',
     label: '漫画',
@@ -145,7 +140,7 @@ class PluginSourceHomeBody extends StatefulWidget {
 
   final InstalledPlugin plugin;
 
-  /// Optional initial channel (e.g. `'drama'` when hosted in the bottom Drama tab).
+  /// Optional initial channel to preselect in the strip.
   final String? initialChannelId;
 
   /// Whether to show the channel selector strip at the top.
@@ -411,10 +406,6 @@ class _PluginSourceHomeBodyState extends State<PluginSourceHomeBody> {
       onSelect: _selectChannel,
       categories: [
         for (final ch in kPluginMediaChannels) HomeCategory(ch.label),
-      ],
-      tabKeys: [
-        for (final ch in kPluginMediaChannels)
-          ValueKey('plugin_media_channel_${ch.id}'),
       ],
     );
   }
@@ -710,7 +701,6 @@ const _pluginCategoryTabs = <({String label, int value})>[
   (label: '女生', value: 2),
   (label: '有声书', value: 3),
   (label: '出版', value: 4),
-  (label: '短剧', value: 6),
   (label: '漫画', value: 5),
 ];
 
@@ -1545,38 +1535,6 @@ class _PluginSourceRankPageState extends State<PluginSourceRankPage> {
                 );
               },
             ),
-    );
-  }
-}
-
-class PluginDramaTabPage extends StatelessWidget {
-  const PluginDramaTabPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        PluginManager.instance,
-        LegadoSourceStore.instance,
-      ]),
-      builder: (context, _) {
-        final legado = LegadoSourceStore.instance.activeSource;
-        final plugin = PluginManager.instance.activePlugin;
-        if (legado == null && plugin == null) return const DramaPage();
-        return Scaffold(
-          backgroundColor: HomePalette.of(context).canvas,
-          body: SafeArea(
-            bottom: false,
-            child: legado != null
-                ? LegadoSourceHomeBody(source: legado)
-                : PluginSourceHomeBody(
-                    plugin: plugin!,
-                    initialChannelId: 'drama',
-                    showChannelStrip: false,
-                  ),
-          ),
-        );
-      },
     );
   }
 }

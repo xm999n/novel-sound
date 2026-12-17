@@ -81,7 +81,7 @@ void main() {
   );
 
   test(
-    'retire both official packages without touching other files or source data',
+    'retire the legacy official package without touching other files or source data',
     () async {
       final docs = await temporaryDocs();
       final records = <Map<String, Object>>[];
@@ -100,7 +100,7 @@ void main() {
           'trustLevel': id == 'org.example.books'
               ? 'unsigned_third_party'
               : 'official',
-          'enabled': id != 'org.fqapp.short_drama_discover',
+          'enabled': true,
         });
       }
       final other = File(
@@ -110,7 +110,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'fq_installed_plugins_v1': jsonEncode(records),
         'fq_active_book_source_id_v1': 'org.fqapp.novel_official',
-        'fq_uninstalled_builtin_plugins_v1': ['org.fqapp.short_drama_discover'],
+        'fq_uninstalled_builtin_plugins_v1': ['org.fqapp.old_builtin'],
         'other': 'keep',
       });
       await manager.init();

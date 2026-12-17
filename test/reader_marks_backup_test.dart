@@ -49,7 +49,6 @@ const _selection = ReaderRangeUnderline(
 LibraryBackup _backup({ReaderMarksBackup? marks}) => LibraryBackup.capture(
   shelf: [],
   history: [],
-  watched: {},
   readingMarks: marks,
 );
 

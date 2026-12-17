@@ -66,8 +66,8 @@ class _PlaybackHotkeySettingsPageState
               icon: CupertinoIcons.playpause,
               title: '启用全局播放/暂停',
               description: supportsSystemTts
-                  ? '在其他应用或窗口失焦时，切换最近播放的听书、系统朗读或视频；没有播放会话时不执行操作'
-                  : '在其他应用或窗口失焦时，切换最近播放的听书或视频；没有播放会话时不执行操作',
+                  ? '在其他应用或窗口失焦时，切换最近播放的听书或系统朗读；没有播放会话时不执行操作'
+                  : '在其他应用或窗口失焦时，切换最近播放的听书；没有播放会话时不执行操作',
               value: prefs.enabled.value,
               optimistic: false,
               onChanged: _busy

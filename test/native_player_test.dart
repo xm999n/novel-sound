@@ -5,11 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:fqapp/services/platform_channel.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/services/app_log.dart';
 import 'package:fqapp/services/audio_preferences.dart';
 import 'package:fqapp/services/native_player.dart';
-import 'package:fqapp/widgets/video_player_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _methods = MethodChannel('fqapp/native_player');
@@ -118,9 +116,6 @@ void main() {
   );
 
   Future<void> cleanUp(WidgetTester tester, NativePlayer player) async {
-    if (find.byType(VideoPlayerChrome).evaluate().isNotEmpty) {
-      await tester.pumpWidget(const SizedBox.shrink());
-    }
     if (createGate != null && !createGate!.isCompleted) {
       createGate!.complete({'playerId': 71});
     }
@@ -156,145 +151,6 @@ void main() {
         await cleanUp(tester, player);
       }
     });
-  }
-
-  nativeTest(
-    'global playback targets acknowledged video or claimed audio owner',
-    (tester, player) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      final owner = NativePlayer.allocateRemoteOwner();
-      final actions = <String>[];
-      try {
-        acknowledgePlayback = true;
-        NativePlayer.setRemoteCommandHandler(
-          owner: owner,
-          onAction: actions.add,
-        );
-        NativePlayer.claimRemoteOwner(owner);
-        await _createPlayer(tester, player);
-        await tester.pumpWidget(_playerApp(player));
-        await tester.pumpAndSettle();
-        await player.play();
-        await NativePlayer.toggleActivePlayback();
-        expect(calls.last.method, 'pause');
-        expect(player.playWhenReady, isFalse);
-        expect(actions, isEmpty);
-        await NativePlayer.toggleActivePlayback();
-        expect(calls.last.method, 'play');
-        expect(player.playWhenReady, isTrue);
-        NativePlayer.claimRemoteOwner(owner);
-        await NativePlayer.toggleActivePlayback();
-        expect(actions, ['playPause']);
-        NativePlayer.clearRemoteCommandHandler(owner: owner);
-        await NativePlayer.toggleActivePlayback();
-        expect(actions, ['playPause']);
-      } finally {
-        NativePlayer.clearRemoteCommandHandler(owner: owner);
-        debugDefaultTargetPlatformOverride = null;
-      }
-    },
-  );
-
-  nativeTest('explicit global pause stays paused after restoring the window', (
-    tester,
-    player,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
-      acknowledgePlayback = true;
-      await _createPlayer(tester, player);
-      await tester.pumpWidget(_playerApp(player));
-      await tester.pumpAndSettle();
-      await player.play();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      await tester.pump();
-      expect(player.playWhenReady, isFalse);
-      await NativePlayer.toggleActivePlayback();
-      expect(player.playWhenReady, isTrue);
-      await NativePlayer.toggleActivePlayback();
-      expect(player.playWhenReady, isFalse);
-      calls.clear();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
-      expect(player.playWhenReady, isFalse);
-      expect(calls.where((call) => call.method == 'play'), isEmpty);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-
-  for (final disposeVideo in [false, true]) {
-    nativeTest('retired video falls back to audio (dispose: $disposeVideo)', (
-      tester,
-      player,
-    ) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      final owner = NativePlayer.allocateRemoteOwner();
-      final actions = <String>[];
-      try {
-        NativePlayer.setRemoteCommandHandler(
-          owner: owner,
-          onAction: actions.add,
-        );
-        NativePlayer.claimRemoteOwner(owner);
-        await _createPlayer(tester, player);
-        await tester.pumpWidget(_playerApp(player));
-        await tester.pumpAndSettle();
-        await player.play();
-        if (disposeVideo) {
-          await player.dispose();
-        } else {
-          // A feed player may remain allocated in the pool after its UI exits.
-          await player.pause();
-          await tester.pumpWidget(const SizedBox.shrink());
-        }
-        calls.clear();
-        await NativePlayer.toggleActivePlayback();
-        expect(actions, ['playPause']);
-        expect(calls.where((call) => call.method == 'play'), isEmpty);
-      } finally {
-        NativePlayer.clearRemoteCommandHandler(owner: owner);
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
-  }
-
-  for (final disableVideo in [false, true]) {
-    nativeTest(
-      'pending global replay is cancelled when video retires (disabled: $disableVideo)',
-      (tester, player) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-        try {
-          await _createPlayer(tester, player);
-          await tester.pumpWidget(_playerApp(player));
-          await tester.pumpAndSettle();
-          await player.play();
-          await player.pause();
-          await _sendEvent({
-            'playerId': 71,
-            'type': 'completed',
-            'value': true,
-          });
-          seekGate = Completer<void>();
-          calls.clear();
-          final toggle = NativePlayer.toggleActivePlayback();
-          await tester.pump();
-          expect(calls.where((call) => call.method == 'seek'), hasLength(1));
-          await tester.pumpWidget(
-            disableVideo
-                ? _playerApp(player, enabled: false)
-                : const SizedBox.shrink(),
-          );
-          seekGate!.complete();
-          await tester.pump();
-          await toggle;
-          expect(calls.where((call) => call.method == 'play'), isEmpty);
-          expect(player.playWhenReady, isFalse);
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
-        }
-      },
-    );
   }
 
   nativeTest(
@@ -622,80 +478,6 @@ void main() {
     }
   });
 
-  for (final paused in [false, true]) {
-    nativeTest(
-      'buffering survives backgrounding only when playback is requested (paused: $paused)',
-      (tester, player) async {
-        await _createPlayer(tester, player);
-        await player.play();
-        await _sendEvent({'playerId': 71, 'type': 'buffering', 'value': true});
-        await _sendEvent({'playerId': 71, 'type': 'playing', 'value': false});
-        await tester.pumpWidget(_playerApp(player));
-        await tester.pumpAndSettle();
-        expect(find.byTooltip('暂停'), findsOneWidget);
-        if (paused) {
-          // A buffering video must still offer pause and honor it on return.
-          await tester.tap(find.byTooltip('暂停'));
-          await tester.pump();
-          expect(player.playWhenReady, false);
-          expect(find.byTooltip('播放'), findsOneWidget);
-        }
-        calls.clear();
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        await tester.pump();
-        expect(player.playWhenReady, false);
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        );
-        await tester.pump();
-        expect(player.playWhenReady, !paused);
-        expect(
-          calls.where((call) => call.method == 'play'),
-          hasLength(paused ? 0 : 1),
-        );
-      },
-    );
-  }
-
-  nativeTest('seeking during buffering resumes the requested playback', (
-    tester,
-    player,
-  ) async {
-    await _createPlayer(tester, player);
-    await player.play();
-    await _sendEvent({'playerId': 71, 'type': 'buffering', 'value': true});
-    await tester.pumpWidget(_playerApp(player));
-    await tester.pumpAndSettle();
-    calls.clear();
-    final track = tester.getRect(find.byKey(const ValueKey('video-seek')));
-    await tester.dragFrom(
-      track.centerLeft + const Offset(20, 0),
-      const Offset(80, 0),
-    );
-    await tester.pumpAndSettle();
-    expect(calls.where((call) => call.method == 'seek'), hasLength(1));
-    expect(calls.where((call) => call.method == 'play'), hasLength(1));
-    expect(player.playWhenReady, true);
-  });
-
-  nativeTest('completed playback is not resumed on foreground', (
-    tester,
-    player,
-  ) async {
-    await _createPlayer(tester, player);
-    await player.play();
-    await _sendEvent({'playerId': 71, 'type': 'completed', 'value': true});
-    await tester.pumpWidget(_playerApp(player));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('播放'), findsOneWidget);
-    calls.clear();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    expect(calls.where((call) => call.method == 'play'), isEmpty);
-  });
-
   for (final beforeCreated in [true, false]) {
     nativeTest(
       'structured native errors retain HTTP details beforeCreated=$beforeCreated',
@@ -731,16 +513,8 @@ void main() {
       },
     );
   }
-  nativeTest('recovery override and native error snapshot survive the bridge', (
-    tester,
-    player,
-  ) async {
-    player.decoderOverride = 'software';
+  nativeTest('native error snapshot survives the bridge', (tester, player) async {
     await _createPlayer(tester, player);
-    expect(
-      calls.firstWhere((c) => c.method == 'create').arguments,
-      containsPair('decoderOverride', 'software'),
-    );
     await _sendEvent({'playerId': 71, 'type': 'position', 'value': 7000});
     await _sendEvent({
       'playerId': 71,
@@ -753,8 +527,6 @@ void main() {
         'playWhenReady': false,
         'playbackRate': 1.75,
         'volume': 0.37,
-        'videoDecoderName': 'c2.mtk.hevc.decoder.hevc',
-        'isVideoDecoderError': true,
         'decoder': {
           'name': 'c2.mtk.hevc.decoder.hevc',
           'isRecoverable': true,
@@ -772,8 +544,6 @@ void main() {
     expect(error.playWhenReady, isFalse);
     expect(error.playbackRate, 1.75);
     expect(error.volume, 0.37);
-    expect(error.videoDecoderName, 'c2.mtk.hevc.decoder.hevc');
-    expect(error.isVideoDecoderError, isTrue);
     final log = AppLog.instance.entries
         .lastWhere((e) => e.tag == 'player-decoder')
         .message;
@@ -1028,20 +798,6 @@ Future<void> _createPlayer(WidgetTester tester, NativePlayer player) async {
   await tester.pump();
   await creation;
 }
-
-Widget _playerApp(NativePlayer player, {bool enabled = true}) => MaterialApp(
-  home: VideoPlayerChrome(
-    player: player,
-    enabled: enabled,
-    episodes: [Chapter(itemId: '1', title: '第一集', volumeName: '')],
-    currentIndex: 0,
-    duration: player.duration,
-    playing: player.playing,
-    onSelectEpisode: (_) async {},
-    onError: (error) => throw error,
-    child: const ColoredBox(color: Colors.black),
-  ),
-);
 
 Future<void> _sendEvent(Map<String, dynamic> event) =>
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

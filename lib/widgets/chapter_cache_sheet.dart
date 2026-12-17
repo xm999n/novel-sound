@@ -8,6 +8,7 @@ import '../services/chapter_cache_store.dart';
 import '../services/chapter_download.dart';
 import '../services/reader_preferences.dart';
 import 'app_ui/app_ui_scope.dart';
+import 'chapter_select_sheet.dart';
 import 'home/home_sheet.dart';
 import 'missing_illustration_chapters.dart';
 import 'reader/reader_theme.dart';
@@ -93,6 +94,20 @@ class _ChapterCacheSheetState extends State<ChapterCacheSheet> {
     pin: pin,
     includeIllustrations: _includeIllustrations,
   );
+
+  Future<void> _pickChapters() async {
+    final selected = await showChapterMultiSelectSheet(
+      context,
+      chapters: _ordered,
+      chapterUnit: '章',
+    );
+    if (!mounted || selected == null || selected.isEmpty) return;
+    await _batch.startChapters(
+      selected,
+      pin: true,
+      includeIllustrations: _includeIllustrations,
+    );
+  }
 
   Widget _illustrationOption(bool running) => SwitchListTile(
     key: const ValueKey('chapter-cache-include-illustrations'),
@@ -231,6 +246,11 @@ class _ChapterCacheSheetState extends State<ChapterCacheSheet> {
                       : '缓存后 $count 章',
                 ),
               ),
+            OutlinedButton(
+              key: const Key('chapter_cache_custom'),
+              onPressed: running ? null : () => unawaited(_pickChapters()),
+              child: const Text('自选章节'),
+            ),
             // The presets already cover a short remainder, so the whole-book
             // action only appears where they leave a gap.
             if (offersWholeBook)
@@ -263,7 +283,7 @@ class _ChapterCacheSheetState extends State<ChapterCacheSheet> {
         ),
       const SizedBox(height: 12),
       Text(
-        '关闭此面板会停止下载。「全部下载」的章节会一直保留；自动缓存的章节最多保留 '
+        '关闭此面板会停止下载。「全部下载」和「自选章节」的章节会一直保留；自动缓存的章节最多保留 '
         '$capacity 章或 80 MB，超出后清理较久未读的。',
         style: Theme.of(context).textTheme.bodySmall,
       ),
@@ -305,6 +325,12 @@ class _ChapterCacheSheetState extends State<ChapterCacheSheet> {
             textAlign: TextAlign.center,
           ),
         ),
+      OutlinedButton(
+        key: const Key('chapter_cache_custom'),
+        style: buttonStyle,
+        onPressed: state.running ? null : () => unawaited(_pickChapters()),
+        child: const Text('自选章节', textAlign: TextAlign.center),
+      ),
       if (offersWholeBook)
         FilledButton(
           key: const Key('chapter_cache_all'),
@@ -433,7 +459,7 @@ class _ChapterCacheSheetState extends State<ChapterCacheSheet> {
               Text(_description, style: secondary),
               const SizedBox(height: 8),
               Text(
-                '关闭面板会停止下载。「全部下载」一直保留；自动缓存最多保留 '
+                '关闭面板会停止下载。「全部下载」和「自选章节」一直保留；自动缓存最多保留 '
                 '$capacity 章或 80 MB，超出后清理较久未读的。',
                 style: secondary,
               ),

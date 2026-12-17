@@ -351,7 +351,6 @@ class UpstreamWebDavExchange {
             a,
           ).compareTo(LibraryBackup.historyIdentity(b)),
         );
-    final watchedIds = desired.watched.keys.toList()..sort();
     // Preserve local-book marks from previous public file alongside synced portable marks.
     final projectedMarks = _mergeProjectedMarks(
       desired.readingMarks,
@@ -364,7 +363,6 @@ class UpstreamWebDavExchange {
     final backup = LibraryBackup.capture(
       shelf: shelf,
       history: history,
-      watched: {for (final id in watchedIds) id: desired.watched[id]!},
       createdAt: old?.createdAt,
       aiData: old?.aiData,
       groups: desired.groups.isNotEmpty

@@ -187,7 +187,7 @@ class _MultiDeviceSyncPageState extends State<MultiDeviceSyncPage> {
                   title: '启用自动同步',
                   icon: LucideIcons.refresh_cw,
                   iconTile: true,
-                  subtitle: '同步收藏、阅读进度、已看剧集、阅读统计、分组、书签划线、替换规则、主题与便携设置',
+                  subtitle: '同步收藏、阅读进度、阅读统计、分组、书签划线、替换规则、主题与便携设置',
                   trailing: SettingsSwitch(
                     value: expanded || store.enabled,
                     semanticLabel: '启用自动同步',

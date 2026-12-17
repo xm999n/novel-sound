@@ -22,7 +22,7 @@ class SyncSnapshot {
   static final _idPattern = RegExp(r'^[a-zA-Z0-9_-]{1,128}$');
   static final _rtIdPattern = RegExp(r'^[a-zA-Z0-9_:/-]{1,160}$');
   static final _ruleOrPkgIdPattern = RegExp(r'^[a-zA-Z0-9_.:-]{1,128}$');
-  static const _kinds = {'book', 'audio', 'video', 'manju', 'manga'};
+  static const _kinds = {'book', 'audio', 'manga'};
 
   // These snapshots merge the portable Fanqie records. The WebDAV exchange
   // preserves other sources in the shared backup.
@@ -39,17 +39,12 @@ class SyncSnapshot {
     for (final item in raw['shelf'] as List) {
       final v = Map<String, dynamic>.from(item as Map);
       if (!_legacySource(v)) continue;
-      values['s|${v['kind']}|${v['seriesId'] ?? v['id']}'] = v;
+      values['s|${v['kind']}|${v['id']}'] = v;
     }
     for (final item in raw['history'] as List) {
       final v = Map<String, dynamic>.from(item as Map);
       if (!_legacySource(v)) continue;
       values['h|${v['kind']}|${v['id']}'] = v;
-    }
-    for (final item in raw['watched'] as List) {
-      for (final e in (item['episodes'] as Map).entries) {
-        values['w|${item['id']}|${e.key}'] = {'at': e.value};
-      }
     }
 
     // 1. Reading statistics (one record per book/media id).
@@ -167,23 +162,14 @@ class SyncSnapshot {
     final parts = key.split('|');
     if (parts.isEmpty) throw const FormatException('同步记录标识无效');
     final tag = parts[0];
-    if (tag == 's' || tag == 'h' || tag == 'w') {
+    if (tag == 's' || tag == 'h') {
       if (parts.length != 3 ||
           !_idPattern.hasMatch(parts[2]) ||
-          (tag == 'w'
-              ? !_idPattern.hasMatch(parts[1])
-              : !_kinds.contains(parts[1]))) {
+          !_kinds.contains(parts[1])) {
         throw const FormatException('同步记录标识无效');
       }
       if (value == null) return;
-      if (tag == 'w') {
-        final at = value['at'];
-        if (at is! int || at < 0 || at > 8640000000000000) {
-          throw const FormatException('已看记录时间无效');
-        }
-      } else if (value['kind'] != parts[1] ||
-          (tag == 's' ? value['seriesId'] ?? value['id'] : value['id']) !=
-              parts[2]) {
+      if (value['kind'] != parts[1] || value['id'] != parts[2]) {
         throw const FormatException('同步记录内容与标识不一致');
       }
       return;
@@ -251,12 +237,6 @@ class SyncSnapshot {
   }
 
   LibraryBackup toBackup() {
-    final watched = <String, Map<String, int>>{};
-    for (final e in values.entries.where((e) => e.key.startsWith('w|'))) {
-      final p = e.key.split('|');
-      (watched[p[1]] ??= {})[p[2]] = e.value['at'] as int;
-    }
-
     // Reading stats.
     final statDays = <String, Map<String, double>>{};
     final statKinds = <String, String>{};
@@ -373,9 +353,6 @@ class SyncSnapshot {
       'createdAt': 0,
       'shelf': domain('s|').values.toList(),
       'history': domain('h|').values.toList(),
-      'watched': [
-        for (final e in watched.entries) {'id': e.key, 'episodes': e.value},
-      ],
       'excludedLocalRecords': 0,
       if (groups.isNotEmpty) 'groups': groups,
       if (!marks.isEmpty) 'readingMarks': marks.toJson(),

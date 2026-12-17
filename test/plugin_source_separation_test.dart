@@ -3,13 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:fqapp/models/category_front.dart';
 import 'package:fqapp/models/legado_book_source.dart';
 import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/pages/detail_page.dart';
 import 'package:fqapp/pages/home_page.dart';
 import 'package:fqapp/pages/home_provider.dart';
-import 'package:fqapp/pages/plugin_discover_page.dart';
 import 'package:fqapp/services/book_updates.dart';
 import 'package:fqapp/services/legado_source_store.dart';
 import 'package:fqapp/services/library_store.dart';
@@ -61,7 +59,6 @@ void main() {
     );
     expect(find.text('默认书源'), findsOneWidget);
     expect(find.text('榜单'), findsNothing);
-    expect(find.text('短剧题材发现'), findsNothing);
   });
 
   testWidgets('Legado suppresses native load until switching back', (
@@ -141,43 +138,6 @@ void main() {
         throwsStateError,
       );
       expect(await loadBookChapterCount(item.id, source: item.source), 0);
-    },
-  );
-
-  testWidgets(
-    'native drama discovery retries and filters titles and dimensions',
-    (tester) async {
-      var loads = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: DramaDiscoverPage(
-            loader: () async {
-              if (++loads == 1) return CategoryFront.empty;
-              return const CategoryFront(
-                tabs: [],
-                dims: [CategoryDim(name: '古装剧', value: '2')],
-                tiles: [
-                  CategoryTile(name: '都市生活', hot: true),
-                  CategoryTile(name: '宫廷', dim: '2'),
-                ],
-              );
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('点击重试'));
-      await tester.pumpAndSettle();
-      expect(find.text('热门'), findsOneWidget);
-      await tester.tap(find.text('古装'));
-      await tester.pumpAndSettle();
-      expect(find.text('宫廷'), findsOneWidget);
-      expect(find.text('都市生活'), findsNothing);
-      await tester.tap(find.text('都市'));
-      await tester.pumpAndSettle();
-      expect(find.text('都市生活'), findsOneWidget);
-      expect(find.text('宫廷'), findsNothing);
-      expect(loads, 2);
     },
   );
 }

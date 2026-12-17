@@ -84,7 +84,6 @@ class AppLocalizations {
 
   String get appTitle => lookup('appTitle');
   String get navHome => lookup('navHome');
-  String get navDrama => lookup('navDrama');
   String get navBookshelf => lookup('navBookshelf');
   String get navMine => lookup('navMine');
   String get settingsTitle => lookup('settingsTitle');
@@ -92,7 +91,6 @@ class AppLocalizations {
   String get settingsAppearanceSubtitle => lookup('settingsAppearanceSubtitle');
   String get settingsReadingTitle => lookup('settingsReadingTitle');
   String get settingsListeningTitle => lookup('settingsListeningTitle');
-  String get settingsDramaTitle => lookup('settingsDramaTitle');
   String get settingsFeaturesTitle => lookup('settingsFeaturesTitle');
   String get settingsLanguageTitle => lookup('settingsLanguageTitle');
   String get settingsLanguageSubtitle => lookup('settingsLanguageSubtitle');
@@ -119,7 +117,6 @@ class AppLocalizations {
   static const Map<String, String> _zhMessages = <String, String>{
     'appTitle': '什锦铺',
     'navHome': '首页',
-    'navDrama': '短剧',
     'navBookshelf': '书架',
     'navMine': '我的',
     'settingsTitle': '设置',
@@ -127,7 +124,6 @@ class AppLocalizations {
     'settingsAppearanceSubtitle': '主题风格、语言与显示效果',
     'settingsReadingTitle': '阅读设置',
     'settingsListeningTitle': '听书设置',
-    'settingsDramaTitle': '短剧设置',
     'settingsFeaturesTitle': '功能设置',
     'settingsLanguageTitle': '语言设置',
     'settingsLanguageSubtitle': '切换界面语言或跟随系统（当前覆盖核心入口与设置流程）',
@@ -155,7 +151,6 @@ class AppLocalizations {
   static const Map<String, String> _zhHantMessages = <String, String>{
     'appTitle': '什錦鋪',
     'navHome': '首頁',
-    'navDrama': '短劇',
     'navBookshelf': '書架',
     'navMine': '我的',
     'settingsTitle': '設定',
@@ -163,7 +158,6 @@ class AppLocalizations {
     'settingsAppearanceSubtitle': '主題風格、語言與顯示效果',
     'settingsReadingTitle': '閱讀設定',
     'settingsListeningTitle': '聽書設定',
-    'settingsDramaTitle': '短劇設定',
     'settingsFeaturesTitle': '功能設定',
     'settingsLanguageTitle': '語言設定',
     'settingsLanguageSubtitle': '切換介面語言或跟隨系統（支援繁體中文全域轉換）',
@@ -191,7 +185,6 @@ class AppLocalizations {
   static const Map<String, String> _enMessages = <String, String>{
     'appTitle': 'Shijinpu',
     'navHome': 'Discover',
-    'navDrama': 'Drama',
     'navBookshelf': 'Bookshelf',
     'navMine': 'Mine',
     'settingsTitle': 'Settings',
@@ -199,7 +192,6 @@ class AppLocalizations {
     'settingsAppearanceSubtitle': 'Themes, language, and display options',
     'settingsReadingTitle': 'Reading',
     'settingsListeningTitle': 'Listening',
-    'settingsDramaTitle': 'Short Drama',
     'settingsFeaturesTitle': 'Features',
     'settingsLanguageTitle': 'Language',
     'settingsLanguageSubtitle':

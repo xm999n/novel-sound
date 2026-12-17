@@ -27,6 +27,7 @@ class ReaderAiNarration extends ChangeNotifier {
   Duration _duration = Duration.zero;
   bool _busy = false;
   String? _error;
+  int _generation = 0;
 
   String? get path => _path;
   String get title => _title;
@@ -83,7 +84,8 @@ class ReaderAiNarration extends ChangeNotifier {
     await load();
     if (!await File(path).exists()) throw StateError('已保存的语音文件不存在');
     _error = null;
-    if (_path != path || _player == null) {
+    if (_path != path || _player == null || _chapterId != chapterId) {
+      ++_generation;
       final resume = _path == path ? _position : Duration.zero;
       await _releasePlayer();
       _path = path;
@@ -237,6 +239,7 @@ class ReaderAiNarration extends ChangeNotifier {
     unawaited(
       NativePlayer.startListenForeground(
         owner: _mediaOwner,
+        generation: _generation,
         title: _title,
         episode: 'AI 朗读',
         chapterId: _chapterId,

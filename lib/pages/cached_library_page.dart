@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/cached_library.dart';
 import 'library_cached_view.dart';
 
-/// Unified inventory for offline novels, audio and video downloads.
+/// Unified inventory for offline novels, audio and manga downloads.
 class CachedLibraryPage extends StatefulWidget {
   const CachedLibraryPage({super.key, this.library});
 

@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:fqapp/models/author_profile.dart';
 import 'package:fqapp/models/media_item.dart';
+import 'package:fqapp/pages/author_page.dart';
 import 'package:fqapp/pages/search_page.dart';
-import 'package:fqapp/services/drama_feature_preferences.dart';
 import 'package:fqapp/services/search_history_store.dart';
+import 'package:fqapp/widgets/search/search_author_tile.dart';
 import 'package:fqapp/widgets/wenku/wenku_ui.dart';
 
 import 'support/search_finders.dart';
@@ -17,45 +19,6 @@ void main() {
   setUp(
     () => SharedPreferences.setMockInitialValues({'search_list_view': false}),
   );
-
-  testWidgets('关闭短剧会过滤已载入的综合结果，重新打开会恢复', (tester) async {
-    final enabled = DramaFeaturePreferences.instance.enabled;
-    addTearDown(() => enabled.value = true);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SearchPage(
-          searchLoader: (query, {required tabType, required offset}) async => [
-            SearchTab(
-              title: '综合',
-              items: [
-                _item('novel', '搜索里的小说'),
-                _item('series', '搜索里的短剧', kind: 'video'),
-                _item('animated', '搜索里的漫剧', kind: 'manju'),
-              ],
-              hasMore: false,
-            ),
-          ],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '作品');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(searchVisibleKinds(tester), ['book', 'video', 'manju']);
-
-    enabled.value = false;
-    await tester.pumpAndSettle();
-    expect(searchSegment('短剧'), findsNothing);
-    expect(searchSegment('漫剧'), findsNothing);
-    expect(searchVisibleKinds(tester), ['book']);
-
-    enabled.value = true;
-    await tester.pumpAndSettle();
-    expect(searchVisibleKinds(tester), ['book', 'video', 'manju']);
-    expect(searchSegment('短剧'), findsOneWidget);
-    expect(searchSegment('漫剧'), findsOneWidget);
-  });
 
   testWidgets(
     'a category can be chosen before search and survives new queries',
@@ -235,7 +198,7 @@ void main() {
             title: '综合',
             items: [
               _item('novel', '长篇小说', wordNumber: 2000000, score: 9.1),
-              _item('drama', '短剧作品', kind: 'video', ep: '103'),
+              _item('manga', '漫画作品', kind: 'manga', score: 9.3),
             ],
             hasMore: false,
           ),
@@ -244,12 +207,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('200万字'), findsWidgets);
-    expect(find.textContaining('共103集'), findsWidgets);
+    expect(find.textContaining('9.3分'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('search-layout-toggle')));
     await tester.pumpAndSettle();
     expect(find.text('小说 · 200万字 · 9.1分'), findsOneWidget);
-    expect(find.text('短剧 · 共103集 · 暂无评分'), findsOneWidget);
+    expect(find.text('漫画 · 9.3分'), findsOneWidget);
   });
 
   testWidgets(
@@ -257,7 +220,7 @@ void main() {
     (tester) async {
       final requests = <(String, int, int)>[];
       final mixed = [
-        for (final kind in ['book', 'video', 'manju', 'manga', 'audio'])
+        for (final kind in ['book', 'manga', 'audio'])
           _item('shared-id', '$kind 作品', kind: kind),
       ];
       await tester.pumpWidget(
@@ -271,7 +234,6 @@ void main() {
               '全文',
               '综合',
               '社区',
-              '短剧',
               '书籍',
               '听书',
               '买书',
@@ -287,13 +249,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      for (final label in ['综合', '小说', '短剧', '漫剧', '漫画', '听书']) {
+      for (final label in ['综合', '小说', '漫画', '听书']) {
         expect(searchSegment(label), findsOneWidget);
       }
       expect(_visibleKinds(tester), [
         'book',
-        'video',
-        'manju',
         'manga',
         'audio',
       ]);
@@ -301,8 +261,6 @@ void main() {
 
       for (final category in [
         ('小说', 'book', 3),
-        ('短剧', 'video', 11),
-        ('漫剧', 'manju', 11),
         ('漫画', 'manga', 8),
         ('听书', 'audio', 2),
       ]) {
@@ -311,20 +269,18 @@ void main() {
         expect(_visibleKinds(tester), [category.$2]);
         expect(requests.last, ('测试', category.$3, 0));
       }
-      expect(requests.map((request) => request.$2), [1, 3, 11, 11, 8, 2]);
+      expect(requests.map((request) => request.$2), [1, 3, 8, 2]);
 
       await tester.tap(searchSegment('综合'));
       await tester.pumpAndSettle();
       expect(_visibleKinds(tester), [
         'book',
-        'video',
-        'manju',
         'manga',
         'audio',
       ]);
       expect(
         requests,
-        hasLength(6),
+        hasLength(4),
         reason: 'Completed categories keep their cache',
       );
     },
@@ -395,7 +351,7 @@ void main() {
   );
 
   testWidgets(
-    'filtered-empty manju pages continue independently of short drama',
+    'filtered-empty manga pages continue independently of book',
     (tester) async {
       final requests = <(int, int)>[];
       await tester.pumpWidget(
@@ -407,41 +363,46 @@ void main() {
           return [
             SearchTab(
               title: '综合',
-              items: [_item('unrelated', '其他栏目的漫剧', kind: 'manju')],
+              items: [_item('unrelated', '其他栏目的小说')],
               hasMore: true,
               nextOffset: 99,
             ),
             SearchTab(
-              title: '短剧',
+              title: '漫画',
               items: [
                 if (offset == 0)
-                  _item('live', '真人短剧', kind: 'video')
+                  _item('wrong', '小说条目')
                 else
-                  _item('animated', '后续漫剧', kind: 'manju'),
+                  _item('later', '后续漫画', kind: 'manga'),
               ],
               hasMore: offset == 0,
               nextOffset: offset == 0 ? 17 : 0,
+            ),
+            SearchTab(
+              title: '小说',
+              items: [_item('book-live', '小说结果')],
+              hasMore: false,
             ),
           ];
         }),
       );
       await tester.pumpAndSettle();
-      await tester.tap(searchSegment('漫剧'));
+      await tester.tap(searchSegment('漫画'));
       await tester.pumpAndSettle();
-      expect(requests, [(1, 0), (11, 0)]);
+      expect(requests, [(1, 0), (8, 0)]);
       expect(searchGridTiles, findsNothing);
       expect(find.text(searchLoadMore), findsOneWidget);
       await tester.tap(find.text(searchLoadMore));
       await tester.pumpAndSettle();
-      expect(requests.last, (11, 17));
-      expect(find.text('后续漫剧'), findsOneWidget);
-      expect(find.text('其他栏目的漫剧'), findsNothing);
+      expect(requests.last, (8, 17));
+      expect(find.text('后续漫画'), findsOneWidget);
+      expect(find.text('其他栏目的小说'), findsNothing);
 
-      await tester.tap(searchSegment('短剧'));
+      await tester.tap(searchSegment('小说'));
       await tester.pumpAndSettle();
-      expect(requests, [(1, 0), (11, 0), (11, 17), (11, 0), (11, 17)]);
-      expect(find.text('真人短剧'), findsOneWidget);
-      expect(find.text('后续漫剧'), findsNothing);
+      expect(requests, [(1, 0), (8, 0), (8, 17), (3, 0)]);
+      expect(find.text('小说结果'), findsOneWidget);
+      expect(find.text('后续漫画'), findsNothing);
     },
   );
 
@@ -680,7 +641,7 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     expect(find.text(searchRecentHeading), findsOneWidget);
-    for (final label in ['综合', '小说', '短剧', '漫剧', '漫画', '听书']) {
+    for (final label in ['综合', '小说', '漫画', '听书']) {
       expect(searchSegment(label), findsOneWidget);
     }
     await tester.tap(find.text('测试'));
@@ -785,6 +746,126 @@ void main() {
     expect(find.text('第31本'), findsOneWidget);
     expect(find.text('重复条目'), findsNothing);
   });
+
+  testWidgets('author-only results open the existing author page', (
+    tester,
+  ) async {
+    final requestedAuthorIds = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SearchPage(
+          initialQuery: '菜鸟卫',
+          searchLoader: (query, {required tabType, required offset}) async => [
+            SearchTab(
+              title: '综合',
+              items: const [],
+              authors: [
+                _author(
+                  '3883065818228779',
+                  '菜鸟卫',
+                  featuredWork: '剧透铠甲：传奇抗压王李昊天',
+                ),
+              ],
+              hasMore: false,
+            ),
+          ],
+          authorLoader: (authorId) async {
+            requestedAuthorIds.add(authorId);
+            return const AuthorProfile(
+              id: '3883065818228779',
+              name: '菜鸟卫',
+              level: '作家Lv.4',
+              works: [
+                AuthorWork(id: '7451956009628601369', title: '剧透铠甲：传奇抗压王李昊天'),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SearchAuthorTile), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SearchAuthorTile),
+        matching: find.text('菜鸟卫'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('代表作《剧透铠甲：传奇抗压王李昊天》'), findsOneWidget);
+    expect(find.text('没有找到相关故事'), findsNothing);
+
+    await tester.tap(find.byType(SearchAuthorTile));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AuthorPage), findsOneWidget);
+    expect(requestedAuthorIds, ['3883065818228779']);
+    expect(find.byKey(const Key('author_name')), findsOneWidget);
+    expect(find.text('剧透铠甲：传奇抗压王李昊天'), findsOneWidget);
+  });
+
+  testWidgets('authors stay visible while rating filters hide media', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'search_list_view': true,
+      'search_minimum_score': 9.0,
+    });
+    await tester.pumpWidget(
+      _app((query, {required int tabType, required int offset}) async {
+        return [
+          SearchTab(
+            title: '综合',
+            items: [_item('low', '低分作品', score: 8.2)],
+            authors: [
+              _author('3883065818228779', '菜鸟卫', featuredWork: '剧透铠甲：传奇抗压王李昊天'),
+            ],
+            hasMore: false,
+          ),
+        ];
+      }),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SearchAuthorTile), findsOneWidget);
+    expect(find.text('低分作品'), findsNothing);
+    expect(find.text('已显示 1 个结果'), findsOneWidget);
+  });
+
+  testWidgets('deduplicates paginated author results without media', (
+    tester,
+  ) async {
+    final offsets = <int>[];
+    await tester.pumpWidget(
+      _app((query, {required int tabType, required int offset}) async {
+        offsets.add(offset);
+        return [
+          SearchTab(
+            title: '综合',
+            items: const [],
+            authors: offset == 0
+                ? [_author('author-a', '作者甲')]
+                : [_author('author-a', '作者甲'), _author('author-b', '作者乙')],
+            hasMore: offset == 0,
+            nextOffset: offset == 0 ? 14 : null,
+          ),
+        ];
+      }),
+    );
+    await tester.pumpAndSettle();
+
+    expect(offsets, [0, 14]);
+    expect(
+      find.byKey(const ValueKey(('search-author-card', 'author-a'))),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey(('search-author-card', 'author-b'))),
+      findsOneWidget,
+    );
+    expect(find.text(searchEndOfResults), findsOneWidget);
+  });
 }
 
 Widget _app(SearchPageLoader loader) => MaterialApp(
@@ -819,6 +900,18 @@ MediaItem _item(
   kind: kind,
   wordNumber: wordNumber,
   score: score,
+);
+
+SearchAuthor _author(
+  String id,
+  String name, {
+  String featuredWork = '',
+  String level = '',
+}) => SearchAuthor(
+  id: id,
+  name: name,
+  representativeWorkTitle: featuredWork,
+  level: level,
 );
 
 class _DelayedHistory implements SearchHistoryRepository {

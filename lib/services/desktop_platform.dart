@@ -15,7 +15,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -69,7 +68,7 @@ XTypeGroup _openTypeGroup({
     : XTypeGroup(label: label, extensions: extensions);
 
 /// On Windows an inactive window is still visible; it simply lacks input focus.
-/// Only hidden/paused/detached windows should defer foreground video playback.
+/// Only hidden/paused/detached windows should defer foreground playback.
 bool playbackAppIsActive(AppLifecycleState? state) =>
     !(isLinuxDesktop && DesktopSystemSession.instance.blocked) &&
     (state == null ||
@@ -86,7 +85,7 @@ bool playbackAppIsActive(AppLifecycleState? state) =>
 /// 最小化报 `hidden` / `paused`。**失焦不是退到后台** —— 窗口还在、渲染还在
 /// 跑；把它当后台会让听书跟随停止翻页（鼠标点一下别的窗口，页面就不跟了）。
 ///
-/// 与 [playbackAppIsActive] 是同一件事的两处用法：那个管视频前台播放，这个
+/// 与 [playbackAppIsActive] 是同一件事的两处用法：那个管前台播放，这个
 /// 管阅读页的跟随与高亮。平台范围比它宽一点，三个桌面平台都成立。
 bool desktopInactiveStillVisible(AppLifecycleState state) =>
     !(isLinuxDesktop && DesktopSystemSession.instance.blocked) &&
@@ -358,23 +357,6 @@ class DesktopPlatform with WindowListener {
       _utterance = null;
       _emit('fqapp/system_tts_events', {'type': 'error', 'id': id});
     });
-  }
-
-  Widget videoSurface(int id, {Key? key}) {
-    final host = _players[id];
-    return host == null
-        ? const SizedBox.expand()
-        : Video(
-            key: key,
-            controller: host.video,
-            controls: NoVideoControls,
-            fit: BoxFit.fill,
-            // media_kit's own Windows wakelock overwrites thread execution
-            // flags outside the reader/player vote. Keep one Windows owner.
-            wakelock: !isWindowsDesktop,
-            pauseUponEnteringBackgroundMode: false,
-            resumeUponEnteringForegroundMode: false,
-          );
   }
 
   Future<T> _runWindowTransition<T>(Future<T> Function() action) {
@@ -1948,27 +1930,14 @@ Media desktopPlaybackMedia(String uri, Object? startPositionMs) {
   );
 }
 
-/// 为刚建好的 media_kit [VideoController] 请求一帧。
-///
-/// `VideoController` 构造时用 `addPostFrameCallback` 推迟纹理创建，
-/// `Player.open` 又会等 `VideoController` 初始化完成；而 `addPostFrameCallback`
-/// 本身不请求帧。窗口静止时（例如 Windows 短剧 feed 起播第一集，画面上只有
-/// 一张静态封面），没有任何东西请求新帧，`open` 就一直挂着，直到鼠标划过
-/// 窗口触发重绘，或 Dart 侧 25 秒的创建超时报「播放失败」。后续集数不受影响，
-/// 因为正在播的视频会持续驱动帧。Windows 与 Linux 都会遇到。
-@visibleForTesting
-void requestVideoControllerFrame() => WidgetsBinding.instance.scheduleFrame();
-
 /// 诊断构建开关：`--dart-define=FQAPP_PLAYER_DIAGNOSTICS=true` 时把 mpv 日志
-/// 放宽到 info 级写进应用日志，用来排查「某些剧集播不了」。产品构建不开。
+/// 放宽到 info 级写进应用日志，用来排查播放失败。产品构建不开。
 const desktopPlayerDiagnostics = bool.fromEnvironment(
   'FQAPP_PLAYER_DIAGNOSTICS',
 );
 
 class _DesktopPlayer {
   _DesktopPlayer(this.id, this.emit) {
-    video = VideoController(player);
-    requestVideoControllerFrame();
     void event(String type, dynamic value) {
       if (!disposed && !_reopening) {
         emit({'playerId': id, 'type': type, 'value': value});
@@ -1984,8 +1953,6 @@ class _DesktopPlayer {
       }),
       player.stream.buffering.listen((v) => event('buffering', v)),
       player.stream.completed.listen((v) => event('completed', v)),
-      player.stream.width.listen((_) => _size()),
-      player.stream.height.listen((_) => _size()),
       player.stream.error.listen((message) {
         // 界面只给通用提示；原始错误（解码器、HTTP 状态、解密）留在日志里排查。
         AppLog.w('desktop-player', 'id=$id mpv error: $message');
@@ -2000,9 +1967,6 @@ class _DesktopPlayer {
         ),
       ),
     ]);
-    unawaited(
-      video.waitUntilFirstFrameRendered.then((_) => event('firstFrame', true)),
-    );
   }
   final int id;
   final void Function(Map<String, dynamic>) emit;
@@ -2011,7 +1975,6 @@ class _DesktopPlayer {
       logLevel: desktopPlayerDiagnostics ? MPVLogLevel.info : MPVLogLevel.error,
     ),
   );
-  late final VideoController video;
   final subscriptions = <StreamSubscription<dynamic>>[];
   final ready = Completer<void>();
   DesktopMedia? media;
@@ -2042,7 +2005,6 @@ class _DesktopPlayer {
       if (disposed) return;
       ready.complete();
       emit({'playerId': id, 'type': 'created', 'value': id});
-      _size();
     } catch (error) {
       if (!ready.isCompleted) ready.completeError(StateError('无法打开媒体'));
       final value = desktopOpenFailure(id, error);
@@ -2101,7 +2063,6 @@ class _DesktopPlayer {
         'value': id,
         'requestId': request,
       });
-      _size();
     } catch (error) {
       nextMedia?.close();
       final value = desktopOpenFailure(id, error);
@@ -2116,18 +2077,6 @@ class _DesktopPlayer {
     } finally {
       _reopening = false;
       if (disposed) nextMedia?.close();
-    }
-  }
-
-  void _size() {
-    if (!disposed) {
-      emit({
-        'playerId': id,
-        'type': 'videoSize',
-        'width': player.state.width ?? 0,
-        'height': player.state.height ?? 0,
-        'rotationCorrection': 0,
-      });
     }
   }
 

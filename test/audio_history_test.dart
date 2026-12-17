@@ -13,7 +13,7 @@ void main() {
   ];
 
   test('only typed audio history can supply a listening position', () async {
-    for (final kind in [null, 'book', 'video', 'manga']) {
+    for (final kind in [null, 'book', 'unknown', 'manga']) {
       final store = ControlledReaderStore(
         entry: {'id': 'book', 'kind': kind, 'episode': 0, 'position': 800},
       );

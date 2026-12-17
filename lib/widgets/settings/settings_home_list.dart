@@ -764,7 +764,6 @@ class SettingsCategoryRow extends StatelessWidget {
     '外观设置' => const Color(0xFF009688),
     '阅读设置' => const Color(0xFFFF5722),
     '听书设置' => const Color(0xFF2979A8),
-    '短剧设置' => const Color(0xFFE05279),
     '网络设置' => const Color(0xFF607D8B),
     '功能设置' => const Color(0xFF673AB7),
     '数据管理' => const Color(0xFF795548),

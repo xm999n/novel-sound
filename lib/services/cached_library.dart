@@ -9,10 +9,6 @@ import 'chapter_download.dart';
 import 'chapter_cache_store.dart';
 import 'comic_downloads.dart';
 import 'download_resume_store.dart';
-import 'drama_downloader.dart';
-import 'drama_download_store.dart';
-import 'library_store.dart';
-import 'media_history_store.dart';
 import 'shelf_store.dart';
 
 /// A transient projection of the three existing stores, never a new cache log.
@@ -25,7 +21,6 @@ class CachedContent {
     this.pinned = false,
     this.downloading = false,
     this.toneId,
-    this.typeUnknown = false,
   });
 
   final MediaItem item;
@@ -35,17 +30,12 @@ class CachedContent {
   final bool pinned;
   final bool downloading;
   final String? toneId;
-  final bool typeUnknown;
 
   String get key => item.kind == 'manga'
       ? '${item.kind}:${item.id}:${item.source}'
       : '${item.kind}:${item.id}:${toneId ?? ''}';
   String get progress =>
-      '${cachedIds.length} ${isVideoKind(item.kind)
-          ? '集'
-          : item.kind == 'manga'
-          ? '话'
-          : '章'}';
+      '${cachedIds.length} ${item.kind == 'manga' ? '话' : '章'}';
   int get firstCachedIndex =>
       chapters.indexWhere((chapter) => cachedIds.contains(chapter.itemId));
 }
@@ -60,14 +50,10 @@ class CachedLibrarySnapshot {
 class CachedLibrary {
   CachedLibrary({
     ChapterCacheStore? novels,
-    DramaDownloadStore? videos,
     HiveAudioDownloadStore? audio,
     AudioDownloader? audioDownloader,
-    DramaDownloader? dramaDownloader,
     ComicDownloads? comics,
-    Map<String, String> Function()? videoKinds,
   }) : novels = novels ?? ChapterCacheStore.instance,
-       videos = videos ?? HiveDramaDownloadStore.instance,
        audio = audio ?? HiveAudioDownloadStore.instance,
        audioDownloader =
            audioDownloader ??
@@ -77,49 +63,18 @@ class CachedLibrary {
                    store: audio,
                    resumeStore: DownloadResumeStore.memory(),
                  )),
-       dramaDownloader =
-           dramaDownloader ??
-           (videos == null
-               ? DramaDownloader.instance
-               : DramaDownloader(
-                   store: videos,
-                   resumeStore: DownloadResumeStore.memory(),
-                 )),
-       comics = comics ?? ComicDownloads.instance,
-       _videoKinds = videoKinds ?? _savedVideoKinds;
+       comics = comics ?? ComicDownloads.instance;
 
   final ChapterCacheStore novels;
-  final DramaDownloadStore videos;
   final HiveAudioDownloadStore audio;
   final AudioDownloader audioDownloader;
-  final DramaDownloader dramaDownloader;
   final ComicDownloads comics;
-  final Map<String, String> Function() _videoKinds;
 
   late final Listenable changes = Listenable.merge([
     novels.changes,
-    videos.changes,
     audio.changes,
     comics.inventoryChanges,
   ]);
-
-  static Map<String, String> _savedVideoKinds() {
-    final evidence = <String, Set<String>>{};
-    void add(String id, String kind) {
-      if (isVideoKind(kind)) (evidence[id] ??= {}).add(kind);
-    }
-
-    for (final row in LibraryStore.instance.historySnapshot()) {
-      add(historyContentId(row), row['kind']?.toString() ?? '');
-    }
-    for (final record in ShelfStore.instance.records()) {
-      add(record.item.seriesId ?? record.item.id, record.item.kind);
-    }
-    return {
-      for (final entry in evidence.entries)
-        if (entry.value.length == 1) entry.key: entry.value.single,
-    };
-  }
 
   static MediaItem _item(String id, String title, String cover, String kind) =>
       MediaItem(
@@ -146,11 +101,6 @@ class CachedLibrary {
       entries.addAll(await _comics());
     } catch (_) {
       failedKinds.add('漫画');
-    }
-    try {
-      entries.addAll(await _videos());
-    } catch (_) {
-      failedKinds.add('短剧/漫剧');
     }
     try {
       entries.addAll(await _audio());
@@ -188,49 +138,6 @@ class CachedLibrary {
           cachedIds: await novels.cachedChapterIds(summary.book.id),
           bytes: summary.stats.byteCount + (imageBytes[summary.book.id] ?? 0),
           pinned: summary.pinned,
-        ),
-      );
-    }
-    return entries;
-  }
-
-  Future<List<CachedContent>> _videos() async {
-    final entries = <CachedContent>[];
-    final kinds = _videoKinds();
-    final downloader = dramaDownloader;
-    for (final summary in await videos.dramas()) {
-      final valid = <CachedEpisode>[];
-      var bytes = 0;
-      for (final episode in summary.episodes) {
-        final size = await _fileBytes(episode.filePath, episode.bytes);
-        if (size == null) {
-          await videos.removeEpisode(episode.itemId);
-        } else {
-          valid.add(episode);
-          bytes += size;
-        }
-      }
-      if (valid.isEmpty) continue;
-      final drama = summary.drama;
-      final kind = drama.kind ?? kinds[drama.id];
-      entries.add(
-        CachedContent(
-          item: _item(drama.id, drama.title, drama.cover, kind ?? 'video'),
-          chapters: _withMissingChapters(drama.episodes, [
-            for (final e in valid)
-              Chapter(
-                itemId: e.itemId,
-                title: e.title,
-                volumeName: '',
-                hasKnownIndex: false,
-              ),
-          ]),
-          cachedIds: {for (final e in valid) e.itemId},
-          bytes: bytes,
-          downloading: downloader
-              .tasksFor(drama.id)
-              .any((task) => task.status == DramaDownloadStatus.downloading),
-          typeUnknown: kind == null,
         ),
       );
     }
@@ -339,11 +246,6 @@ class CachedLibrary {
         );
         return;
       default:
-        final downloader = dramaDownloader;
-        await downloader.removeSeriesAndWait(
-          itemIdsBySeries: {entry.item.id: entry.cachedIds},
-          removeStore: () => videos.removeDrama(entry.item.id),
-        );
         return;
     }
   }
@@ -376,29 +278,6 @@ class CachedLibrary {
       );
       return;
     }
-    if (kind == 'video' || kind == 'manju') {
-      final summaries = await videos.dramas();
-      final kinds = _videoKinds();
-      final selected = summaries
-          .where((summary) {
-            final savedKind = summary.drama.kind ?? kinds[summary.drama.id];
-            return (savedKind ?? 'video') == kind;
-          })
-          .toList(growable: false);
-      final downloader = dramaDownloader;
-      await downloader.clearKindAndWait(
-        matches: (drama) => (drama.kind ?? kinds[drama.id] ?? 'video') == kind,
-        itemIdsBySeries: {
-          for (final summary in selected)
-            summary.drama.id: summary.episodes.map((episode) => episode.itemId),
-        },
-        removeStore: () async {
-          for (final summary in selected) {
-            await videos.removeDrama(summary.drama.id);
-          }
-        },
-      );
-    }
   }
 
   Future<void> clearAll() async {
@@ -417,15 +296,7 @@ class CachedLibrary {
         }
       },
     );
-    final videoClear = dramaDownloader.clearAllAndWait(
-      removeStore: () async {
-        final summaries = await videos.dramas();
-        for (final summary in summaries) {
-          await videos.removeDrama(summary.drama.id);
-        }
-      },
-    );
     final comicClear = comics.clearAllAndWait();
-    await Future.wait([audioClear, videoClear, comicClear, novels.clear()]);
+    await Future.wait([audioClear, comicClear, novels.clear()]);
   }
 }

@@ -552,7 +552,6 @@ class LegadoThemeImporter {
     final navIconBytes = <String, Uint8List>{};
     const navKeyMap = <String, List<String>>{
       'home': ['navIconHome', 'navIconDiscover'],
-      'drama': ['navIconDrama', 'navIconExplore'],
       'shelf': ['navIconShelf', 'navIconBookshelf'],
       'profile': ['navIconProfile', 'navIconMine'],
     };
@@ -803,7 +802,6 @@ class LegadoThemeImporter {
     }
     const navResourceKeys = <String, String>{
       'home': 'navIconHome',
-      'drama': 'navIconDrama',
       'shelf': 'navIconShelf',
       'profile': 'navIconProfile',
     };

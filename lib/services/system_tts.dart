@@ -1629,6 +1629,7 @@ class SystemTtsPlayback extends ChangeNotifier with WidgetsBindingObserver {
         } else {
           await NativePlayer.startListenForeground(
             owner: _mediaOwner,
+            generation: _generation,
             linuxTts: true,
             minimumRate: 0.25,
             maximumRate: 4,

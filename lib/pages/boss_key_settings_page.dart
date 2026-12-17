@@ -248,7 +248,7 @@ class _BossKeySettingsPageState extends State<BossKeySettingsPage> {
     } else if (enabled && status.registered) {
       headline = '全局监听已生效（$shortcutLabel）';
       body = BossKeyPreferences.instance.pauseWhenHidden.value
-          ? '隐藏时暂停${supportsSystemTts ? '短剧、听书和系统朗读' : '短剧和听书'}；再次按下 $shortcutLabel 恢复窗口并聚焦，播放不会自动恢复。'
+          ? '隐藏时暂停${supportsSystemTts ? '听书和系统朗读' : '听书'}；再次按下 $shortcutLabel 恢复窗口并聚焦，播放不会自动恢复。'
           : '隐藏时继续后台播放；再次按下 $shortcutLabel 恢复窗口并聚焦。';
       icon = LucideIcons.shield_check;
       iconColor = palette.accentText;

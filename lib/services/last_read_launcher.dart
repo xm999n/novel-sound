@@ -98,9 +98,9 @@ Future<bool> openLocalBook(
   return true;
 }
 
-/// Finds the newest valid reading entry (`book` or `manga`, excluding audio
-/// and short drama) from [LibraryStore]. Skips deleted local books so cold-start
-/// auto-resume never opens a broken route.
+/// Finds the newest valid reading entry (`book` or `manga`) from
+/// [LibraryStore]. Skips deleted local books so cold-start auto-resume never
+/// opens a broken route.
 Future<MediaItem?> findLastReadBook({
   LibraryStore? libraryStore,
   ImportedBookStore? bookStore,
@@ -130,8 +130,6 @@ Future<MediaItem?> findLastReadBook({
       ep: entry['ep']?.toString() ?? '',
       kind: kind,
       source: historySource(entry),
-      seriesId: entry['seriesId']?.toString(),
-      episodeId: entry['episodeId']?.toString(),
     );
   }
   return null;

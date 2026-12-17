@@ -119,7 +119,7 @@ python scripts/make_test_media.py --seconds 12 --size 640x360 --force
 
 顺带说清上游身份参数的位置：`version_name`/`version_code`/UA 这类**设备注册**用的值改
 `assets/config/config.json` 的 `upstream` 段、重新打包即可（缺省值与改动前一致）。范围仅限
-设备注册：正文 / 目录 / 搜索 / 短剧端点的版本号由私仓核心实现维护，通用请求 UA
+设备注册：正文 / 目录 / 搜索端点的版本号由私仓核心实现维护，通用请求 UA
 由核心的 `DEFAULT_USER_AGENT` 决定。`config.json` 随包发布，设备上的部署
 副本每次启动都会被包内副本覆盖；身份在后端每次启动时重新读取，但要换配置仍需重新打包并重启
 App。上游改的是签名算法或注册协议（逻辑）时同样要发版。

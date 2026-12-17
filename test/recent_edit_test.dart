@@ -9,7 +9,7 @@ import 'package:fqapp/services/media_history_store.dart';
 
 /// F08：最近页的编辑/选择/删除。
 ///
-/// 官方依据（`LatestShortVideoFragmentImpl`）：
+/// 官方依据：
 /// - `Me()` 进编辑、`Le()` 完成、`Ke()` 全选/取消全选（`bf()` 把文案换成
 ///   `wp`「取消全选」/`a5`「全选」）
 /// - `ue()` 删除前先弹确认框（`Te()`：标题 `bb6`「确定删除浏览历史吗？」、
@@ -26,24 +26,24 @@ void main() {
       await store.clearHistory();
       await store.addHistory({
         'id': 'a',
-        'kind': 'video',
+        'kind': 'book',
         'source': 'fanqie',
         'title': 'A',
       });
       await store.addHistory({
         'id': 'b',
-        'kind': 'manju',
+        'kind': 'manga',
         'source': 'fanqie',
         'title': 'B',
       });
       await store.addHistory({
         'id': 'c',
-        'kind': 'video',
+        'kind': 'audio',
         'source': 'fanqie',
         'title': 'C',
       });
       final removed = await store.removeHistoryEntries([
-        (contentId: 'a', kind: 'video', source: 'fanqie'),
+        (contentId: 'a', kind: 'book', source: 'fanqie'),
       ]);
       expect(removed, greaterThan(0));
       expect(store.historyEntry('a'), completion(isNull));
@@ -59,16 +59,16 @@ void main() {
       Hive.init(dir.path);
       await store.init();
       await store.clearHistory();
-      // 真实路径是作用域 store（同一条作品可能有 video/manju 两个作用域）。
-      await scopedHistoryStore(store, 'video').addHistory({
+      // 真实路径是作用域 store（同一条作品可能在不同媒体作用域各有一条记录）。
+      await scopedHistoryStore(store, 'manga').addHistory({
         'id': 'x',
-        'kind': 'video',
+        'kind': 'manga',
         'source': 'fanqie',
         'title': 'V',
       });
-      await scopedHistoryStore(store, 'manju').addHistory({
+      await scopedHistoryStore(store, 'audio').addHistory({
         'id': 'x',
-        'kind': 'manju',
+        'kind': 'audio',
         'source': 'fanqie',
         'title': 'M',
       });
@@ -87,7 +87,7 @@ void main() {
         'title': 'S',
       });
       await store.removeHistoryEntries([
-        (contentId: 'x', kind: 'manju', source: 'fanqie'),
+        (contentId: 'x', kind: 'audio', source: 'fanqie'),
       ]);
       var remaining = store.historySnapshot();
       expect(remaining.length, 3);
@@ -109,7 +109,7 @@ void main() {
       Hive.init(dir.path);
       await store.init();
       await store.clearHistory();
-      expect(await store.removeHistoryEntry('nope', 'video'), isFalse);
+      expect(await store.removeHistoryEntry('nope', 'book'), isFalse);
     });
   });
 }

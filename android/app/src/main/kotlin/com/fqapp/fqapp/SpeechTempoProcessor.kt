@@ -20,7 +20,7 @@ import java.nio.ByteOrder
  * 这里直接调用移植过来的同一份 WSOLA（`libshortplay_tempo.so`），参数与官方
  * 逐项一致，因此听感应当与官方对齐。
  *
- * 只在听书（纯音频）播放器上启用；视频播放器仍走 Media3 内建变速。
+ * 只在听书（纯音频）播放器上启用。
  *
  * 数据流：queueInput 累积到一整块后交给 native，native 可能一次吃不完
  * （需要更多输入才能产出一帧），所以 input 与 output 各自只有一个缓冲，

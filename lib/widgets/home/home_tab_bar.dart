@@ -38,7 +38,6 @@ class HomeTabBar extends StatelessWidget {
   /// 每个标签自己带一条下划线，横滑时不做跟手位移，这里仅透传、不参与布局。
   final double? progress;
   final bool showBottomBorder;
-  final List<Key?>? tabKeys;
 
   const HomeTabBar({
     super.key,
@@ -47,7 +46,6 @@ class HomeTabBar extends StatelessWidget {
     this.categories = homeCategories,
     this.progress,
     this.showBottomBorder = true,
-    this.tabKeys,
   });
 
   @override
@@ -58,7 +56,6 @@ class HomeTabBar extends StatelessWidget {
         onSelect: onSelect,
         categories: categories,
         progress: progress,
-        tabKeys: tabKeys,
       );
     }
     final palette = HomePalette.of(context);
@@ -94,9 +91,7 @@ class HomeTabBar extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: HomePressable(
-        key: (tabKeys != null && index < tabKeys!.length)
-            ? tabKeys![index]
-            : ValueKey('home_category_$index'),
+        key: ValueKey('home_category_$index'),
         onTap: () => onSelect(index),
         borderRadius: BorderRadius.zero,
         // Stack follows the label width inside the horizontal scroll view.

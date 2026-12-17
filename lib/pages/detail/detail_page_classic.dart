@@ -33,19 +33,13 @@ extension _DetailPageClassic on _DetailPageState {
               _supported &&
               (_isBook ||
                   _isManga && !_loading && _allChapters.isNotEmpty ||
-                  _isAudio && !_loading && _allChapters.isNotEmpty ||
-                  _isVideo &&
-                      supportsVideoPlayback &&
-                      !_loading &&
-                      _allChapters.isNotEmpty),
+                  _isAudio && !_loading && _allChapters.isNotEmpty),
           onRead: () => unawaited(_openLastPosition()),
           onListen: _isBook ? () => unawaited(_openListening()) : null,
           onDownload: _isBook
               ? () => unawaited(_showDownloadSheet())
               : _isManga
               ? _showComicDownloadSheet
-              : _isVideo
-              ? _showDramaDownloadSheet
               : _isAudio
               ? _showAudioDownloadSheet
               : null,
@@ -221,9 +215,8 @@ extension _DetailPageClassic on _DetailPageState {
     );
   }
 
-  /// 简介: the summary the 档案 body resolves plus the cast row when the series
-  /// payload has one. The expansion flag lives in the page state, so folding or
-  /// unfolding survives the classic ⇄ archive swap.
+  /// 简介: the summary the 档案 body resolves. The expansion flag lives in the
+  /// page state, so folding or unfolding survives the classic ⇄ archive swap.
   Widget _classicIntroSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,23 +233,14 @@ extension _DetailPageClassic on _DetailPageState {
             expanded: _synopsisExpanded,
             onExpandedChanged: _setSynopsisExpanded,
           ),
-        if (_series.cast.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(homeGutter, 18, homeGutter, 0),
-            child: DetailCastRow(cast: _series.cast),
-          ),
       ],
     );
   }
 
   /// `完结 共820章` — the classic preview's own metadata line under the 目录
-  /// heading; the catalogue entry is separate. A single-episode fallback
-  /// catalogue must not present its length as the episode count.
+  /// heading; the catalogue entry is separate.
   String get _classicDirectoryStatus {
     if (_allChapters.isEmpty) return '';
-    if (_isVideo && !hasCompleteEpisodeCatalogue(_allChapters)) {
-      return '完整目录暂不可用';
-    }
     final status = _bookDetail?.statusLabel ?? '';
     final count = '共${_allChapters.length}$_chapterUnit';
     return '${status.isEmpty ? '' : '$status '}$count';
@@ -270,16 +254,14 @@ extension _DetailPageClassic on _DetailPageState {
   /// the order the reader stores, and the sheet's own 正序/倒序 only applies to
   /// that visit (reopening it starts at 正序 in both styles).
   Widget _classicDirectorySection() {
-    // 全局集号未知时，「已读 N%」的 N 没有意义，不展示进度行。
-    final complete = !_isVideo || hasCompleteEpisodeCatalogue(_allChapters);
     return ClassicDetailDirectorySection(
       statusLabel: _classicDirectoryStatus,
       downloadAction: _comicDownloadAction,
-      catalogueComplete: complete,
+      catalogueComplete: true,
       preview: _previewChapters(),
       currentIndex: _previewCurrentIndex(),
-      resumeIndex: complete ? _resumeIndex : null,
-      chapterCount: complete ? _allChapters.length : 0,
+      resumeIndex: _resumeIndex,
+      chapterCount: _allChapters.length,
       readTimeLabel: _resumeTimeLabel(),
       error: _directoryError,
       onOpenAll: () => unawaited(_openDirectory()),

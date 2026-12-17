@@ -56,7 +56,7 @@ void main() {
   testWidgets('宽屏由六列长到九列封顶，再多出的宽度给卡片', (tester) async {
     await pump(tester);
 
-    // 与短剧页同一口径（一格 190dp）：默认窗口六列，全屏九列封顶。
+    // 宽屏按一格约 190dp 展开：默认窗口六列，全屏九列封顶。
     // 内容宽 = 窗口宽 - 32dp 栏距。
     expect(homeShelfColumns(context, 1172), 6);
     expect(homeShelfColumns(context, 1376), 7);

@@ -61,14 +61,9 @@ const Object _shelfRecordSentinel = Object();
 
 /// The device-local 加入书架 collection.
 ///
-/// The official client keeps this on the account: the shelf's 书架 tab lists
-/// the favourites that sync across devices, and short dramas reach it through
-/// 追剧. The backend has no favourites endpoint and this app has no login, so the
+/// The backend has no favourites endpoint and this app has no login, so the
 /// shelf is a Hive box next to the reading history instead. Records carry the
 /// same fields the history does, so one set of cards renders both.
-///
-/// Note: 官方把「加入书架 / 追剧」存在账号上，这里退化为本地集合；理由与被否掉的
-/// 方案见 .agents/notes/implemented/feature/2026-09-20-official-bookshelf.md
 class ShelfStore {
   ShelfStore._();
 
@@ -92,9 +87,7 @@ class ShelfStore {
     return box != null && box.isOpen ? box : null;
   }
 
-  /// The stable key of one shelf entry. The series id wins over the item id for
-  /// the same reason the detail page prefers it: a short drama can be opened
-  /// from a single episode and must still land on the series.
+  /// The stable key of one shelf entry.
   ///
   /// The source is part of the identity: a 书旗 book shares numeric ids with
   /// 番茄 books, and without the prefix one would look like the other. The
@@ -137,10 +130,7 @@ class ShelfStore {
         continue;
       }
 
-      final seriesId = raw['seriesId'];
-      final contentId = seriesId is String && seriesId.isNotEmpty
-          ? seriesId
-          : id;
+      final contentId = id;
       // Before dotted plugin IDs were accepted, these records were physically
       // stored as Fanqie keys. Move only records whose old key proves that exact
       // normalization path; unrelated or malformed records stay untouched.
@@ -190,12 +180,9 @@ class ShelfStore {
   }) {
     final item = _itemFrom(raw, storageKey: storageKey);
     if (item == null) return false;
-    final itemContentId = item.seriesId?.isNotEmpty == true
-        ? item.seriesId!
-        : item.id;
     return item.source == source &&
         item.kind == kind &&
-        itemContentId == contentId;
+        item.id == contentId;
   }
 
   Map<dynamic, dynamic> _mergePluginShelfRecords(
@@ -265,9 +252,7 @@ class ShelfStore {
       if (id is! String || key != keyFor('book', id)) continue;
       final bookId = readerId.firstMatch(id)?.group(1);
       if (bookId == null || !ShelfIdentity.isValidContentId(bookId)) continue;
-      if ((raw['source'] != null && raw['source'] != ShelfIdentity.fanqie) ||
-          raw['seriesId'] != null ||
-          raw['episodeId'] != null) {
+      if ((raw['source'] != null && raw['source'] != ShelfIdentity.fanqie)) {
         continue;
       }
       final target = keyFor('book', bookId, source: shuqiSourceId);
@@ -279,9 +264,7 @@ class ShelfStore {
         if (item == null ||
             item.id != bookId ||
             item.kind != 'book' ||
-            !isShuqiItem(item) ||
-            item.seriesId != null ||
-            item.episodeId != null) {
+            !isShuqiItem(item)) {
           continue;
         }
       } else {
@@ -535,7 +518,7 @@ class ShelfStore {
     };
     for (final record in current) {
       if (record.item.source != ShelfIdentity.fanqie ||
-          (record.item.seriesId ?? record.item.id).startsWith('local_')) {
+          record.item.id.startsWith('local_')) {
         continue;
       }
       writes.putIfAbsent(keyOf(record.item), () => null);
@@ -579,8 +562,6 @@ class ShelfStore {
       if (item.categories.isNotEmpty) 'categories': item.categories,
       if (item.creationStatus >= 0) 'creationStatus': item.creationStatus,
       if (item.wordNumber > 0) 'wordNumber': item.wordNumber,
-      'seriesId': item.seriesId,
-      'episodeId': item.episodeId,
       'addedAt': addedAt.millisecondsSinceEpoch,
       if (pinnedAt != null && pinnedAt > 0) 'pinnedAt': pinnedAt,
       if (note.isNotEmpty) 'note': note,
@@ -650,6 +631,8 @@ class ShelfStore {
     final id = raw['id']?.toString() ?? '';
     final title = raw['title']?.toString() ?? '';
     if (id.isEmpty && title.isEmpty) return null;
+    final kind = raw['kind']?.toString() ?? 'book';
+    if (!ShelfIdentity.kinds.contains(kind)) return null;
     final recordedSource = raw['source']?.toString() ?? '';
     final source =
         recordedSource.isNotEmpty && ShelfIdentity.isValidSource(recordedSource)
@@ -662,7 +645,7 @@ class ShelfStore {
       author: raw['author']?.toString() ?? '',
       badge: raw['badge']?.toString() ?? '',
       ep: raw['ep']?.toString() ?? '',
-      kind: raw['kind']?.toString() ?? 'book',
+      kind: kind,
       source: source,
       intro: raw['intro']?.toString() ?? '',
       categories: [
@@ -676,8 +659,6 @@ class ShelfStore {
       wordNumber: raw['wordNumber'] is num
           ? (raw['wordNumber'] as num).toInt()
           : 0,
-      seriesId: raw['seriesId']?.toString(),
-      episodeId: raw['episodeId']?.toString(),
     );
   }
 

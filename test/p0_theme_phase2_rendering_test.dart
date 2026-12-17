@@ -5,10 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/models/search_discovery.dart';
-import 'package:fqapp/models/series_detail.dart';
 import 'package:fqapp/pages/detail_page.dart';
 import 'package:fqapp/pages/search_page.dart';
-import 'package:fqapp/pages/series_detail_page.dart';
 import 'package:fqapp/pages/shuqi_detail_page.dart';
 import 'package:fqapp/services/ai_reading/ai_controller.dart';
 import 'package:fqapp/services/app_theme.dart';
@@ -19,7 +17,6 @@ import 'package:fqapp/services/theme_package_files.dart';
 import 'package:fqapp/widgets/app_ui/app_ui_scope.dart';
 import 'package:fqapp/widgets/desktop_chapter_sidebar.dart';
 import 'package:fqapp/widgets/home/home_sheet.dart';
-import 'package:fqapp/widgets/player/story_player_panel.dart';
 import 'package:fqapp/widgets/reader/reader_directory_sheet.dart';
 import 'package:fqapp/widgets/reader/settings/reader_settings_widgets.dart';
 import 'package:fqapp/widgets/shelf/shelf_cover_image.dart';
@@ -479,7 +476,7 @@ void main() {
         bgPath: bgFile.path,
       );
 
-      // 1. Detail slot (DetailPage classic + ShuqiDetailPage + SeriesDetailPage)
+      // 1. Detail slot (DetailPage classic + ShuqiDetailPage)
       await tester.pumpWidget(
         _appHost(
           style: AppThemeStyle.classic,
@@ -515,22 +512,6 @@ void main() {
             initialTitle: '书旗测试',
             bookLoader: (_) async => <String, dynamic>{},
             tocLoader: (_) async => <String, dynamic>{},
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.byKey(const ValueKey('theme-container-bg-detail')), findsOne);
-
-      await tester.pumpWidget(
-        _appHost(
-          style: AppThemeStyle.classic,
-          package: pkg,
-          home: SeriesDetailPage(
-            seriesId: 's1',
-            title: '短剧详情测试',
-            initialDetail: const SeriesDetail(seriesId: 's1', title: '短剧详情测试'),
-            seriesLoader: (_) async =>
-                const SeriesDetail(seriesId: 's1', title: '短剧详情测试'),
           ),
         ),
       );
@@ -609,7 +590,7 @@ void main() {
         findsOne,
       );
 
-      // 4. Drawer slot (ReaderDirectorySheet, DesktopChapterSidebar, StoryEpisodeDrawer)
+      // 4. Drawer slot (ReaderDirectorySheet, DesktopChapterSidebar)
       await tester.pumpWidget(
         _appHost(
           style: AppThemeStyle.classic,
@@ -643,25 +624,6 @@ void main() {
               chapters: [Chapter(itemId: 'c1', title: '第一章', volumeName: '正文')],
               currentIndex: 0,
               onSelected: (_) {},
-            ),
-          ),
-        ),
-      );
-      expect(find.byKey(const ValueKey('theme-container-bg-drawer')), findsOne);
-
-      await tester.pumpWidget(
-        _appHost(
-          style: AppThemeStyle.classic,
-          package: pkg,
-          home: Scaffold(
-            body: StoryEpisodeDrawer(
-              episodes: [Chapter(itemId: 'e1', title: '第1集', volumeName: '')],
-              currentIndex: 0,
-              playingIndex: 0,
-              watched: const <int>{},
-              playing: false,
-              onSelectEpisode: (_) {},
-              onClose: () {},
             ),
           ),
         ),

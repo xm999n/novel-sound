@@ -229,10 +229,10 @@ class BookDetail {
 
   /// Without `author_info` the top-level `author_id` is the only identity
   /// hint, but it is namespaced: `2_` novel authors resolve on
-  /// `/reading/user/basic_info/get/v` while `1_` manga/manju authors do not —
+  /// `/reading/user/basic_info/get/v` while `1_` manga authors do not —
   /// the service answers CALL_SERVICE_FAIL for them, and the bare numeric
   /// part resolves to a placeholder non-author user. Both leave the author
-  /// home a dead end, so manga/manju keeps the display name only.
+  /// home a dead end, so manga keeps the display name only.
   // Note: 上游对未知裸数字伪造占位用户、对 1_ 报 CALL_SERVICE_FAIL —
   // 见 .agents/notes/implemented/bug-fix/2026-10-01-manga-author-id-namespace.md
   static BookAuthor _fallbackAuthor(Map<String, dynamic> data) {

@@ -2,7 +2,6 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/plugin_manager.dart';
-import 'plugin_discover_page.dart';
 import 'plugin_novel_pages.dart';
 
 class PluginManagerPage extends StatefulWidget {
@@ -376,21 +375,6 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
-                                  if (!corrupted &&
-                                      item.enabled &&
-                                      item.supportsDiscover)
-                                    FilledButton.tonal(
-                                      onPressed: () {
-                                        Navigator.of(ctx).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => PluginDiscoverPage(
-                                              plugin: item,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                      child: const Text('打开题材发现'),
-                                    ),
                                   if (!corrupted &&
                                       item.enabled &&
                                       item.supportsNovelFullChain)

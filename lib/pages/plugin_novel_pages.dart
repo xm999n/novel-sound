@@ -537,17 +537,11 @@ class _PluginNovelDetailPageState extends State<PluginNovelDetailPage> {
 
   String get _pageTitle => switch (_kind) {
     'audio' => '听书详情',
-    'video' => '短剧详情',
-    'manju' => '漫剧详情',
     'manga' => '漫画详情',
     _ => '小说详情',
   };
 
-  String get _chapterUnit => switch (_kind) {
-    'video' || 'manju' => '集',
-    'manga' => '话',
-    _ => '章',
-  };
+  String get _chapterUnit => _kind == 'manga' ? '话' : '章';
 
   String get _coverUrl {
     final fromDetail = _detail?.coverUrl.trim() ?? '';
@@ -861,7 +855,6 @@ class _PluginNovelDetailPageState extends State<PluginNovelDetailPage> {
     }
     return switch (_kind) {
       'audio' => '立即听书',
-      'video' || 'manju' => '立即观看',
       'manga' => '开始看漫',
       _ => '开始阅读',
     };

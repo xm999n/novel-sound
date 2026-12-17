@@ -36,10 +36,8 @@ void main() {
       () => api.detail('book'),
       () => api.directory('book'),
       () => api.directoryChapters('book'),
-      () => api.content('chapter'),
-      () => api.content('chapter', tab: '漫画'),
-      () => api.content('chapter', tab: '短剧', mode: 'stream'),
       () => api.contentText('chapter'),
+      () => api.contentText('chapter', tab: '漫画'),
       () => api.bookDetail('book'),
       () => api.homepageRecommend(tabType: 8, offset: 0),
     ];
@@ -61,7 +59,7 @@ void main() {
     }
   });
 
-  test('the composite content routes map tab to its own endpoint', () async {
+  test('the content routes map tab to its own endpoint', () async {
     final paths = <String>[];
     final transport = MockClient((request) async {
       paths.add(request.url.path);
@@ -73,9 +71,9 @@ void main() {
     addTearDown(transport.close);
     final api = ApiClient(client: transport, baseUrl: base);
 
-    for (final tab in ['小说', '漫画', '短剧', '漫剧']) {
+    for (final tab in ['小说', '漫画']) {
       try {
-        await api.content('item1', tab: tab);
+        await api.contentText('item1', tab: tab);
       } catch (_) {
         // Envelope parsing is irrelevant here.
       }
@@ -84,8 +82,6 @@ void main() {
     expect(paths, [
       '/api/v1/chapters/item1',
       '/api/v1/manga/item1',
-      '/api/v1/videos/item1',
-      '/api/v1/videos/item1',
     ]);
   });
 

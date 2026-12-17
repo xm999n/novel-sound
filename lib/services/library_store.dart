@@ -83,17 +83,6 @@ abstract interface class ReaderStore {
     double seconds, {
     DateTime? at,
   });
-
-  /// 已看集的稳定标识集合（**剧集/视频 id**，不是下标）。
-  /// 官方用 `VideoGlobalManager.b(seriesId).c(vid)` 判「这一集看过」
-  /// （`hj3/r0.java:445`），键就是 vid。
-  Future<Set<String>> watchedEpisodeIds(String id);
-
-  /// 标记若干集为已看（按 id 并集写入）。
-  Future<void> markEpisodeWatched(String id, Iterable<String> episodeIds);
-
-  /// 删除该剧的观看记录时一并清掉已看集合。
-  Future<void> forgetWatchedEpisodes(String id);
 }
 
 /// Captures the clear boundary before a history wrapper waits for older saves.
@@ -138,12 +127,6 @@ class LibraryStore implements ReaderStore {
 
   static const _histBoxName = 'history';
   static const _readTimeBoxName = 'read_time';
-
-  /// 已看集（按剧集/视频 id）。官方把「这一集看过」存在
-  /// `video_progress` 一族 SP 里、以 vid 为键（`com/dragon/read/video/d.java:18-20`
-  /// 的 `video_progress` / `video_progress_time` / `video_newly_update_vids`），
-  /// 本地同样**按 id 存**、与续播位置分开，避免列表重排后用下标串集。
-  static const _watchedBoxName = 'watched_episodes';
   static const _legacyTimeKey = '_legacy_media_time_v1';
   static const _allocatedTimeKey = '_allocated_media_time_v1';
   static const _newTimeKey = '_new_media_time_v1';
@@ -162,7 +145,6 @@ class LibraryStore implements ReaderStore {
 
   late Box<dynamic> _histBox;
   late Box<dynamic> _readTimeBox;
-  late Box<dynamic> _watchedBox;
   Future<void> _writes = Future<void>.value();
 
   /// Non-imported history records, or null when a bulk write left the count
@@ -198,8 +180,6 @@ class LibraryStore implements ReaderStore {
   bool get isInitialized => Hive.isBoxOpen(_histBoxName);
   ValueListenable<Box<dynamic>> get historyListenable => _histBox.listenable();
   Stream<BoxEvent> get historyChanges => _histBox.watch();
-  ValueListenable<Box<dynamic>> get watchedListenable =>
-      _watchedBox.listenable();
   ValueListenable<Box<dynamic>> get readTimeListenable =>
       _readTimeBox.listenable();
 
@@ -213,10 +193,6 @@ class LibraryStore implements ReaderStore {
     _readTimeBox = await StartupFailure.run(
       StartupStage.readingStatistics,
       () => Hive.openBox(_readTimeBoxName),
-    );
-    _watchedBox = await StartupFailure.run(
-      StartupStage.watchedEpisodes,
-      () => Hive.openBox(_watchedBoxName),
     );
     // Hive has a directory now, so optional boxes may be opened too.
     ReaderUnderlineStore.hiveReady = true;
@@ -398,18 +374,9 @@ class LibraryStore implements ReaderStore {
   /// The normal write queue prevents a playback save interleaving this batch.
   Future<bool> applySyncedRecords({
     required List<Map<String, dynamic>> history,
-    required Map<String, Map<String, int>> watched,
-    required bool Function(
-      List<Map<String, dynamic>>,
-      Map<String, Map<String, int>>,
-    )
-    acceptsCurrent,
+    required bool Function(List<Map<String, dynamic>>) acceptsCurrent,
   }) => _serializeResult(() async {
-    final oldWatched = {
-      for (final key in _watchedBox.keys)
-        key.toString(): _watchedRecord(_watchedBox.get(key)),
-    };
-    if (!acceptsCurrent(historySnapshot(), oldWatched)) return false;
+    if (!acceptsCurrent(historySnapshot())) return false;
     final oldKeys = <dynamic>[];
     for (final key in _histBox.keys) {
       final record = _historyRecord(_histBox.get(key), id: key.toString());
@@ -438,44 +405,19 @@ class LibraryStore implements ReaderStore {
     _localHistoryCount = null;
     if (writes.isNotEmpty) await _histBox.putAll(writes);
     await _histBox.deleteAll(oldKeys.where((k) => !writes.containsKey(k)));
-    final watchedWrites = {
-      for (final e in watched.entries)
-        if (!e.key.startsWith('local_')) e.key: e.value,
-    };
-    if (watchedWrites.isNotEmpty) await _watchedBox.putAll(watchedWrites);
-    await _watchedBox.deleteAll(
-      oldWatched.keys.where(
-        (k) => !k.startsWith('local_') && !watchedWrites.containsKey(k),
-      ),
-    );
     await _histBox.flush();
-    await _watchedBox.flush();
     return true;
   });
 
   /// Queue the snapshot behind saves already submitted to the store.
-  Future<
-    ({
-      List<Map<String, dynamic>> history,
-      Map<String, Map<String, int>> watched,
-    })
-  >
-  backupSnapshot() => _serializeResult(
-    () async => (
-      history: historySnapshot(),
-      watched: {
-        for (final key in _watchedBox.keys)
-          key.toString(): _watchedRecord(_watchedBox.get(key)),
-      },
-    ),
-  );
+  Future<({List<Map<String, dynamic>> history})> backupSnapshot() =>
+      _serializeResult(() async => (history: historySnapshot()));
 
   /// Imports validated content IDs, keeping every existing local record.
   /// Do not call addHistory here: its normal retention sweep would delete
   /// local entries midway through restoring a larger backup.
-  Future<({int history, int episodes})> mergeBackup({
+  Future<({int history})> mergeBackup({
     required List<Map<String, dynamic>> history,
-    required Map<String, Map<String, int>> watched,
   }) {
     final guard = ReadingDataWriteGuard(this);
     return _serializeResult(() async {
@@ -488,8 +430,8 @@ class LibraryStore implements ReaderStore {
         final source = historySource(entry);
         final identity = (source, kind, contentId);
         final key = historyStorageKeyFor(contentId, kind, source: source);
-        // Bare video/book keys may also be occupied by another kind. Do not
-        // overwrite it or invoke legacy statistics migration during restore.
+        // Bare keys may also be occupied by another kind. Do not overwrite
+        // it or invoke legacy statistics migration during restore.
         if (identities.contains(identity) || _histBox.containsKey(key)) {
           continue;
         }
@@ -505,20 +447,8 @@ class LibraryStore implements ReaderStore {
         addedHistory++;
       }
       _localHistoryCount = null;
-      var addedEpisodes = 0;
-      for (final entry in watched.entries) {
-        final current = _watchedRecord(_watchedBox.get(entry.key));
-        final missing = {
-          for (final episode in entry.value.entries)
-            if (!current.containsKey(episode.key)) episode.key: episode.value,
-        };
-        if (missing.isEmpty) continue;
-        await _watchedBox.put(entry.key, {...current, ...missing});
-        addedEpisodes += missing.length;
-      }
       await _histBox.flush();
-      await _watchedBox.flush();
-      return (history: addedHistory, episodes: addedEpisodes);
+      return (history: addedHistory);
     });
   }
 
@@ -565,11 +495,10 @@ class LibraryStore implements ReaderStore {
     });
   }
 
-  /// Replaces history, watched episodes, and reading statistics from a local
-  /// pre-restore/pre-sync rollback snapshot.
+  /// Replaces history and reading statistics from a local pre-restore/pre-sync
+  /// rollback snapshot.
   Future<void> replaceAllForRollback({
     required List<Map<String, dynamic>> history,
-    required Map<String, Map<String, int>> watched,
     required Map<String, Map<String, double>> readTimeDays,
     required Map<String, String> readTimeKinds,
   }) => _serializeResult(() async {
@@ -588,10 +517,6 @@ class LibraryStore implements ReaderStore {
       });
     }
     _localHistoryCount = null;
-    await _watchedBox.clear();
-    for (final entry in watched.entries) {
-      await _watchedBox.put(entry.key, Map<String, int>.from(entry.value));
-    }
     await _readTimeBox.clear();
     for (final entry in readTimeDays.entries) {
       if (entry.value.isNotEmpty) {
@@ -602,24 +527,8 @@ class LibraryStore implements ReaderStore {
       }
     }
     await _histBox.flush();
-    await _watchedBox.flush();
     await _readTimeBox.flush();
   });
-
-  static Map<String, int> _watchedRecord(dynamic raw) {
-    if (raw is List) return {for (final id in raw) id.toString(): 0};
-    if (raw is! Map) return {};
-    return {
-      for (final entry in raw.entries)
-        entry.key.toString():
-            entry.value is num &&
-                (entry.value as num).isFinite &&
-                (entry.value as num) >= 0 &&
-                (entry.value as num) <= 8640000000000000
-            ? (entry.value as num).toInt()
-            : 0,
-    };
-  }
 
   /// Import only novels. Older history-only imports receive missing metadata
   /// and chapter IDs; a newer local reading position always wins.
@@ -742,47 +651,6 @@ class LibraryStore implements ReaderStore {
     }
   });
 
-  /// 已看集：键是剧集 id，值是 `{vid: 毫秒时间戳}`（时间戳让「回看」也能
-  /// 保留记录，并可用于按时间清理）。官方把观看记录放在 SP
-  /// `video_progress` 一族（`com/dragon/read/video/d.java:18-20`），
-  /// 语义一致：**按 id 存、与进度分开**。
-  @override
-  Future<Set<String>> watchedEpisodeIds(String id) async {
-    if (id.isEmpty) return <String>{};
-    final raw = _watchedBox.get(id);
-    if (raw is Map) return raw.keys.map((key) => key.toString()).toSet();
-    // 旧数据兼容：早期若写成 List<String> 也认。
-    if (raw is List) {
-      return raw.map((value) => value.toString()).toSet();
-    }
-    return <String>{};
-  }
-
-  @override
-  Future<void> markEpisodeWatched(String id, Iterable<String> episodeIds) {
-    if (id.isEmpty) return Future<void>.value();
-    final ids = episodeIds.where((value) => value.isNotEmpty).toSet();
-    if (ids.isEmpty) return Future<void>.value();
-    return _serialize(() async {
-      final current = Map<String, dynamic>.from(
-        _watchedBox.get(id) is Map
-            ? _watchedBox.get(id) as Map
-            : const <String, dynamic>{},
-      );
-      final now = DateTime.now().millisecondsSinceEpoch;
-      for (final episodeId in ids) {
-        current.putIfAbsent(episodeId, () => now);
-      }
-      await _watchedBox.put(id, current);
-    });
-  }
-
-  @override
-  Future<void> forgetWatchedEpisodes(String id) {
-    if (id.isEmpty) return Future<void>.value();
-    return _serialize(() => _watchedBox.delete(id));
-  }
-
   /// 删除单条观看记录（最近页的编辑/删除，官方 `w0.I0()` 调删除接口后
   /// 本地也要去掉）。返回是否真的删掉了一条。
   ///
@@ -848,9 +716,6 @@ class LibraryStore implements ReaderStore {
       await _removeLegacySource(preferences, 'hist');
       await _histBox.clear();
       _localHistoryCount = null;
-      // 已看集也来自观看历史：清历史必须一并清掉，「删除历史」不能在
-      // 选集面板里留下已看标记。
-      await _watchedBox.clear();
     });
   }
 
@@ -869,7 +734,6 @@ class LibraryStore implements ReaderStore {
       await _histBox.clear();
       _localHistoryCount = null;
       await _readTimeBox.clear();
-      await _watchedBox.clear();
     });
   }
 

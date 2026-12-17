@@ -12,7 +12,6 @@ import '../models/reading_stats.dart';
 import '../services/app_style_tokens.dart';
 import '../services/book_open_preferences.dart';
 import '../services/desktop_platform.dart';
-import '../services/drama_feature_preferences.dart';
 import '../services/library_store.dart';
 import '../services/media_history_store.dart';
 import '../widgets/desktop_shell_scope.dart';
@@ -45,14 +44,6 @@ class _MinePageState extends State<MinePage> {
   Timer? _reloadTimer;
   bool _visible = false;
   bool _storeDirty = true;
-
-  @override
-  void initState() {
-    super.initState();
-    DramaFeaturePreferences.instance.enabled.addListener(_onDramaChanged);
-  }
-
-  void _onDramaChanged() => setState(() {});
 
   void _bindStore() {
     final store = LibraryStore.instance;
@@ -104,7 +95,6 @@ class _MinePageState extends State<MinePage> {
 
   @override
   void dispose() {
-    DramaFeaturePreferences.instance.enabled.removeListener(_onDramaChanged);
     _reloadTimer?.cancel();
     _historyChanges?.removeListener(_scheduleReload);
     _readTimeChanges?.removeListener(_scheduleReload);
@@ -124,8 +114,6 @@ class _MinePageState extends State<MinePage> {
       ep: '',
       kind: '${entry['kind'] ?? 'book'}',
       source: historySource(entry),
-      seriesId: entry['seriesId']?.toString(),
-      episodeId: entry['episodeId']?.toString(),
     ),
     entry: BookOpenEntry.shelf,
   );
@@ -137,13 +125,7 @@ class _MinePageState extends State<MinePage> {
         isWindowsDesktop && DesktopShellScope.hasFrameOf(context);
     if (style.isMinimal) {
       final today = DateUtils.dateOnly(DateTime.now());
-      final rank = _stats.rank
-          .where(
-            (item) => DramaFeaturePreferences.allowsKind(
-              item.entry['kind']?.toString(),
-            ),
-          )
-          .toList();
+      final rank = _stats.rank;
       return MinimalMinePage(
         stats: _stats,
         today: today,
@@ -155,13 +137,7 @@ class _MinePageState extends State<MinePage> {
     if (style.isClassic) {
       final palette = HomePalette.of(context);
       final today = DateUtils.dateOnly(DateTime.now());
-      final rank = _stats.rank
-          .where(
-            (item) => DramaFeaturePreferences.allowsKind(
-              item.entry['kind']?.toString(),
-            ),
-          )
-          .toList();
+      final rank = _stats.rank;
       if (isWindowsDesktop || TabletLayout.activeOf(context)) {
         return Scaffold(
           backgroundColor: palette.canvas,
@@ -534,7 +510,7 @@ class _LocalIdentityPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  '本地阅读档案 · 小说、短剧、漫画与听书',
+                  '本地阅读档案 · 小说、漫画与听书',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.6,

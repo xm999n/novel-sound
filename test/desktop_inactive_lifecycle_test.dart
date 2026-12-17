@@ -54,7 +54,7 @@ void main() {
     }
   });
 
-  test('Windows and Linux video focus does not trigger background pause', () {
+  test('Windows and Linux media focus does not trigger background pause', () {
     for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
       debugDefaultTargetPlatformOverride = platform;
       expect(playbackAppIsActive(AppLifecycleState.inactive), isTrue);

@@ -229,7 +229,6 @@ void main() {
       ]);
       await LibraryStore.instance.replaceAllForRollback(
         history: const [],
-        watched: const {},
         readTimeDays: const {
           '1001': {'2026-5-1': 120},
         },
@@ -288,8 +287,7 @@ void main() {
         LibraryBackup.capture(
           shelf: [ShelfRecord(item: _item('1', '书A'), addedAt: DateTime(2026))],
           history: const [],
-          watched: const {},
-          groups: const {
+            groups: const {
             'version': 1,
             'groups': {
               'ga-1': {'name': '分组A', 'at': 10, 'deleted': false},
@@ -343,8 +341,7 @@ void main() {
         LibraryBackup.capture(
           shelf: [ShelfRecord(item: _item('2', '书B'), addedAt: DateTime(2026))],
           history: const [],
-          watched: const {},
-          groups: const {
+            groups: const {
             'version': 1,
             'groups': {
               'gb-1': {'name': '分组B', 'at': 20, 'deleted': false},

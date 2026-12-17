@@ -134,6 +134,7 @@ Future<void> showAudioDownloadSheet(
         toneId: toneId,
         chapters: chapters,
         readingOrder: readingOrder,
+        currentIndex: currentIndex,
       ),
     ),
   );
@@ -1720,7 +1721,7 @@ class _AudioPageState extends State<AudioPage> {
           author: '',
           badge: work.label,
           ep: '',
-          kind: work.kind == 'video' ? 'video' : 'book',
+          kind: 'book',
         ),
       );
     } catch (_) {

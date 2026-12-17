@@ -3,10 +3,9 @@
 //   thin-line message) and the archive empty-state composition.
 //
 // fqapp additions:
-// - The three existing empty-state classes keep their names, copy and action
-//   keys (`shelf-browse-button`, `shelf-cached-books-button`,
-//   `collection-find-drama-button`); only the visual grammar changes from the
-//   old HomePalette icon brick to the archive notice.
+// - The existing empty-state classes keep their names, copy and action
+//   keys (`shelf-browse-button`, `shelf-cached-books-button`); only the visual
+//   grammar changes from the old HomePalette icon brick to the archive notice.
 // - `ShelfFilteredEmptyState` is new: a filtered-to-nothing state with a
 //   `shelf-clear-filters` action.
 
@@ -88,35 +87,6 @@ class ShelfEmptyState extends StatelessWidget {
           key: const Key('shelf-cached-books-button'),
           onPressed: onCachedBooks,
           child: const AppText('查看已缓存'),
-        ),
-    ],
-  );
-}
-
-/// 收藏 tab 空态（官方收藏页形态）：文案随筛选变化（暂无短剧 / 暂无
-/// 漫剧 / 暂无收藏内容），下方给「找短剧」入口切到短剧 tab。
-class ShelfCollectionEmptyState extends StatelessWidget {
-  final String text;
-  final VoidCallback? onFindDrama;
-
-  const ShelfCollectionEmptyState({
-    super.key,
-    required this.text,
-    this.onFindDrama,
-  });
-
-  @override
-  Widget build(BuildContext context) => _archiveNotice(
-    context,
-    icon: LucideIcons.clapperboard,
-    title: text,
-    actions: [
-      if (onFindDrama != null)
-        GlassPillButton(
-          key: const Key('collection-find-drama-button'),
-          icon: LucideIcons.clapperboard,
-          label: '找短剧',
-          onPressed: onFindDrama,
         ),
     ],
   );

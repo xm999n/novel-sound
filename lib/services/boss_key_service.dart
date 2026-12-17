@@ -154,7 +154,7 @@ class _WindowManagerBossKeyControl implements BossKeyWindowControl {
 }
 
 /// Coordinates desktop global hotkey registration, window hiding/restoration,
-/// and pausing active media playback (drama video, audiobook, system TTS).
+/// and pausing active media playback (audiobook, system TTS).
 class BossKeyService {
   BossKeyService._();
 
@@ -482,8 +482,8 @@ class BossKeyService {
 
   /// Handles a native global hotkey trigger.
   ///
-  /// When the window is visible, pauses all active playback (drama video,
-  /// audiobook, system TTS) and hides the window including its taskbar entry.
+  /// When the window is visible, pauses all active playback (audiobook,
+  /// system TTS) and hides the window including its taskbar entry.
   /// Pressing the boss key again restores and focuses the window while keeping
   /// playback paused.
   Future<void> handleTriggered() async {
@@ -594,7 +594,7 @@ class BossKeyService {
     try {
       await NativePlayer.pauseOthers();
     } catch (error, stack) {
-      AppLog.w('boss-key', '老板键暂停视频/音频播放器失败', error: error, stack: stack);
+      AppLog.w('boss-key', '老板键暂停音频播放器失败', error: error, stack: stack);
     }
   }
 

@@ -445,11 +445,11 @@ void main() {
           homepageLoader:
               ({int tabType = 2, int offset = 0, String? sessionId}) async =>
                   throw StateError('分类流不可用'),
-          searchLoader: (query, {int page = 1}) async => query == '短剧'
+          searchLoader: (query, {int page = 1}) async => query == '小说'
               ? [
                   SearchTab(
-                    title: '短剧',
-                    items: [_item('video-1', kind: 'video')],
+                    title: '小说',
+                    items: [_item('novel-1')],
                   ),
                 ]
               : const [],
@@ -465,7 +465,6 @@ void main() {
             ];
           },
           mangaSearchLoader: ({int offset = 0}) async => const [],
-          manjuSearchLoader: ({int offset = 0}) async => const [],
         ),
       );
       final container = ProviderContainer();
@@ -474,7 +473,7 @@ void main() {
 
       await notifier.load();
 
-      expect(container.read(provider).items.map((i) => i.id), ['video-1']);
+      expect(container.read(provider).items.map((i) => i.id), ['novel-1']);
       expect(audioOffsets, [0]);
     });
 

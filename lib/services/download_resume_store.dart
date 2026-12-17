@@ -5,19 +5,14 @@ import 'package:crypto/crypto.dart';
 import 'package:hive_ce/hive.dart';
 
 import 'audio_download_store.dart';
-import 'drama_download_store.dart';
-import 'episode_source_cache.dart';
 
-enum DownloadKind { audio, drama }
+enum DownloadKind { audio }
 
 enum DownloadResumeStage { receiving, ready, promoted, discarding }
 
 class DownloadKey {
   DownloadKey(this.kind, this.itemId, [this.toneId = '']) {
-    if (!_safe.hasMatch(itemId) ||
-        (kind == DownloadKind.audio
-            ? !_safe.hasMatch(toneId)
-            : toneId.isNotEmpty)) {
+    if (!_safe.hasMatch(itemId) || !_safe.hasMatch(toneId)) {
       throw ArgumentError('Invalid download key');
     }
   }
@@ -28,8 +23,7 @@ class DownloadKey {
   final String toneId;
 
   String get storageKey => '${kind.name}:$itemId|$toneId';
-  String get fileName =>
-      kind == DownloadKind.audio ? '${itemId}__$toneId.m4a' : '$itemId.mp4';
+  String get fileName => '${itemId}__$toneId.m4a';
 }
 
 class DownloadIdentity {
@@ -82,11 +76,7 @@ class DownloadIdentity {
     'strongETag': strongETag,
   };
 
-  static DownloadIdentity? fromMap(
-    dynamic raw, {
-    required DownloadKind kind,
-    bool discarding = false,
-  }) {
+  static DownloadIdentity? fromMap(dynamic raw, {bool discarding = false}) {
     if (raw is! Map ||
         raw['containerId'] is! String ||
         (raw['containerId'] as String).isEmpty ||
@@ -116,9 +106,6 @@ class DownloadIdentity {
     final rendition = raw['rendition'] as String;
     final qualityHeight = raw['qualityHeight'] is int
         ? raw['qualityHeight'] as int
-        : kind == DownloadKind.drama
-        ? legacyDramaQualityHeight(rawHeight: height, variantName: rendition) ??
-              0
         : 0;
     return DownloadIdentity(
       containerId: raw['containerId'] as String,
@@ -237,7 +224,6 @@ class DownloadResumeEntry {
     if (stage == null || raw['finalOwned'] is! bool) return null;
     final identity = DownloadIdentity.fromMap(
       raw['identity'],
-      kind: key.kind,
       discarding: stage == DownloadResumeStage.discarding,
     );
     final record = DownloadRecord.fromMap(raw['record']);
@@ -273,31 +259,9 @@ class DownloadResumeEntry {
     durationMs: record!.durationMs,
   );
 
-  CachedEpisode dramaEpisode(String finalPath) => CachedEpisode(
-    seriesId: identity!.containerId,
-    itemId: key.itemId,
-    title: record!.title,
-    index: record!.index,
-    keyHex: identity!.keyHex,
-    height: identity!.height,
-    qualityHeight: identity!.qualityHeight,
-    variantName: identity!.rendition,
-    bytes: identity!.total,
-    filePath: finalPath,
-    cachedAt: record!.cachedAt,
-    auto: record!.auto,
-  );
-
   bool matchesAudio(CachedAudioChapter row, String path) {
     if (identity == null || record == null) return false;
     final expected = audioChapter(path);
-    return row.keyHex == expected.keyHex &&
-        _sameMap(row.toMap(), expected.toMap());
-  }
-
-  bool matchesDrama(CachedEpisode row, String path) {
-    if (identity == null || record == null) return false;
-    final expected = dramaEpisode(path);
     return row.keyHex == expected.keyHex &&
         _sameMap(row.toMap(), expected.toMap());
   }
@@ -318,7 +282,6 @@ class DownloadResumeStore {
 
   static final instance = DownloadResumeStore();
   static const _name = 'download_resume_v1';
-  static const _qualityHeightMarker = '__quality_height_v1';
   final HiveInterface? _hive;
   final Map<String, DownloadResumeEntry> _memoryEntries = {};
   Future<void> _writes = Future<void>.value();
@@ -332,47 +295,10 @@ class DownloadResumeStore {
   Future<T> _serialize<T>(Future<T> Function(Box<dynamic>) action) {
     final operation = _writes.then((_) async {
       final box = await _hive!.openBox<dynamic>(_name);
-      await _migrateQualityHeights(box);
       return action(box);
     });
     _writes = operation.then<void>((_) {}, onError: (Object _) {});
     return operation;
-  }
-
-  Future<void> _migrateQualityHeights(Box<dynamic> box) async {
-    if (box.containsKey(_qualityHeightMarker)) return;
-    final updates = <dynamic, Map<String, dynamic>>{};
-    for (final key in box.keys) {
-      final raw = box.get(key);
-      if (raw is! Map ||
-          raw['version'] != 1 ||
-          raw['kind'] != DownloadKind.drama.name) {
-        continue;
-      }
-      final identity = raw['identity'];
-      if (identity is! Map ||
-          identity['qualityHeight'] is int &&
-              (identity['qualityHeight'] as int) >= 0) {
-        continue;
-      }
-      final height = identity['height'];
-      final rendition = identity['rendition'];
-      if (height is! int || height < 0 || rendition is! String) continue;
-      updates[key] = Map<String, dynamic>.from(raw)
-        ..['identity'] = Map<String, dynamic>.from(identity)
-        ..['identity']['qualityHeight'] =
-            legacyDramaQualityHeight(
-              rawHeight: height,
-              variantName: rendition,
-            ) ??
-            0;
-    }
-    for (final entry in updates.entries) {
-      await box.put(entry.key, entry.value);
-    }
-    if (updates.isNotEmpty) await box.flush();
-    await box.put(_qualityHeightMarker, true);
-    await box.flush();
   }
 
   Future<DownloadResumeEntry?> read(DownloadKey key) {

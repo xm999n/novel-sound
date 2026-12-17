@@ -14,7 +14,6 @@ import '../services/app_theme_style.dart';
 import '../services/theme_package.dart';
 import '../services/book_open_preferences.dart';
 import '../services/chapter_cache_store.dart';
-import '../services/connectivity_status.dart';
 import '../services/desktop_platform.dart';
 import '../services/drama_feature_preferences.dart';
 import '../services/frame_stats.dart';
@@ -26,6 +25,7 @@ import '../services/library_store.dart';
 import '../services/plugin_manager.dart';
 import '../widgets/book_source_switcher.dart';
 import 'legado_book_pages.dart';
+import 'plugin_novel_pages.dart';
 import 'plugin_source_pages.dart';
 import '../widgets/home/classic_home_feed_states.dart';
 import '../widgets/home/classic_home_skeleton.dart';
@@ -51,6 +51,7 @@ import 'cached_book_reader.dart';
 import 'category_page.dart';
 import 'detail_page.dart';
 import 'rank_page.dart';
+import 'search_page.dart';
 import 'home_provider.dart';
 
 /// 书城首页：以书为主的书架。
@@ -215,21 +216,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     unawaited(PluginManager.instance.init());
     unawaited(LegadoSourceStore.instance.init());
     shellVisibleTab.addListener(_onShellVisibility);
-    PluginManager.instance.addListener(_onSourceChanged);
-    LegadoSourceStore.instance.addListener(_onSourceChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onSourceChanged());
-  }
-
-  bool? _showDefault;
-
-  void _onSourceChanged() {
-    if (!mounted || _showDefault == usingDefaultBookSource) return;
-    setState(() => _showDefault = usingDefaultBookSource);
-    _loadMoreTimer?.cancel();
-    _loadMoreTimer = null;
-    if (usingDefaultBookSource) {
-      unawaited(ref.read(homeProvider.notifier).load());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(homeProvider.notifier).load();
+    });
   }
 
   void _onDramaChanged() {
@@ -306,8 +295,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   void dispose() {
     _loadMoreTimer?.cancel();
     shellVisibleTab.removeListener(_onShellVisibility);
-    PluginManager.instance.removeListener(_onSourceChanged);
-    LegadoSourceStore.instance.removeListener(_onSourceChanged);
     _historyListenable?.removeListener(_onLocalDataChanged);
     HomeContinuePreferences.instance.dismissedId.removeListener(
       _onLocalDataChanged,
@@ -324,7 +311,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   void _onScroll() {
-    if (!usingDefaultBookSource) return;
     if (!mounted || !_visible) return;
     if (_isUgcTab(ref.read(homeProvider).tabIndex)) return;
     if (!_scroll.hasClients) {
@@ -338,7 +324,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   /// Short and empty pages must continue even without a user scroll event.
   void _maybeLoadMore() {
-    if (!usingDefaultBookSource) return;
     if (!mounted || !_visible || _loadMoreTimer != null) return;
     final state = ref.read(homeProvider);
     if (_isUgcTab(state.tabIndex)) return;
@@ -461,40 +446,20 @@ class _HomePageState extends ConsumerState<HomePage> {
                         padding: const EdgeInsets.only(right: homeGutter),
                         child: Row(
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.only(left: homeGutter),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 160,
+                            Expanded(
+                              child: ValueListenableBuilder<double>(
+                                valueListenable: _tabProgress,
+                                builder: (context, progress, _) => HomeTabBar(
+                                  selectedIndex: selected,
+                                  onSelect: selectVisible,
+                                  categories: categories,
+                                  progress: progress,
+                                  showBottomBorder: false,
                                 ),
-                                child: const BookSourceSwitcherChip(),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Expanded(
-                              child: ListenableBuilder(
-                                listenable: Listenable.merge([
-                                  PluginManager.instance,
-                                  LegadoSourceStore.instance,
-                                ]),
-                                builder: (context, _) {
-                                  if (!usingDefaultBookSource) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return ValueListenableBuilder<double>(
-                                    valueListenable: _tabProgress,
-                                    builder: (context, progress, _) =>
-                                        HomeTabBar(
-                                          selectedIndex: selected,
-                                          onSelect: selectVisible,
-                                          categories: categories,
-                                          progress: progress,
-                                          showBottomBorder: false,
-                                        ),
-                                  );
-                                },
-                              ),
-                            ),
+                            const BookSourceSwitcherChip(),
                             const SizedBox(width: 8),
                             const HomeThemeButton(),
                             const SizedBox(width: 8),
@@ -534,27 +499,30 @@ class _HomePageState extends ConsumerState<HomePage> {
                   else ...[
                     if (AppStyleTokens.of(context).isClassic)
                       HomeHero(
-                        key: ValueKey(usingDefaultBookSource),
-                        leading: const BookSourceSwitcherChip(),
                         onSearch: _openSearch,
                         onCategory: _openCategory,
-                        cueLoader: usingDefaultBookSource
-                            ? widget.cueLoader
-                            : null,
+                        cueLoader: widget.cueLoader,
                       )
                     else
                       HomeMasthead(
-                        leading: const BookSourceSwitcherChip(),
                         onSearch: _openSearch,
                         onCategory: _openCategory,
                       ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: BookSourceSwitcherChip(),
+                      ),
+                    ),
                     ListenableBuilder(
                       listenable: Listenable.merge([
                         PluginManager.instance,
                         LegadoSourceStore.instance,
                       ]),
                       builder: (context, _) {
-                        if (!usingDefaultBookSource) {
+                        if (PluginManager.instance.activePlugin != null ||
+                            LegadoSourceStore.instance.activeSource != null) {
                           return const SizedBox.shrink();
                         }
                         return ValueListenableBuilder<double>(
@@ -583,16 +551,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                         if (activeLegado != null) {
                           return LegadoSourceHomeBody(source: activeLegado);
                         }
-                        final effectivePlugin =
+                        final activePlugin =
                             PluginManager.instance.activePlugin;
-                        if (effectivePlugin != null) {
-                          final hasToolbar =
-                              !(isWindowsDesktop &&
-                                  DesktopShellScope.hasFrameOf(context));
-                          return PluginSourceHomeBody(
-                            plugin: effectivePlugin,
-                            hasHomeToolbar: hasToolbar,
-                          );
+                        if (activePlugin != null) {
+                          return PluginSourceHomeBody(plugin: activePlugin);
                         }
                         return LayoutBuilder(
                           builder: (context, constraints) {
@@ -719,33 +681,26 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Widget _skeleton() => AppStyleTokens.of(context).isClassic
-      ? const ClassicHomeSkeleton(
-          loadingStatus: '正在加载首页推荐…',
-          showLoadingStatus: true,
-        )
-      : const HomeSkeleton(loadingStatus: '正在加载首页推荐…', showLoadingStatus: true);
+      ? const ClassicHomeSkeleton()
+      : const HomeSkeleton();
 
   List<Widget> _contentSlivers(HomeState state, double gridWidth) {
     final classic = AppStyleTokens.of(context).isClassic;
     if (state.error != null &&
         state.items.isEmpty &&
         _cellsOfCurrentTab(state).isEmpty) {
-      final category = state.tabIndex == 0
-          ? '推荐'
-          : ref.read(homeProvider.notifier).identityOf(state.tabIndex).name;
-      final message = '暂时无法加载$category，稍后再试一次。';
       return [
         SliverToBoxAdapter(
           child: classic
               ? ClassicHomeFeedError(
                   headline: '故事还在路上',
-                  message: message,
+                  message: '暂时无法加载推荐，稍后再试一次。',
                   detail: state.error!,
                   onRetry: _refresh,
                 )
               : HomeFeedError(
                   headline: '故事还在路上',
-                  message: message,
+                  message: '暂时无法加载推荐，稍后再试一次。',
                   detail: state.error!,
                   onRetry: _refresh,
                 ),
@@ -1079,26 +1034,38 @@ class _HomePageState extends ConsumerState<HomePage> {
       SliverToBoxAdapter(child: SizedBox(height: homeBottomClearance(context)));
 
   void _openSearch() {
-    unawaited(openBookSourceSearch(context));
+    final activeLegado = LegadoSourceStore.instance.activeSource;
+    if (activeLegado != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => LegadoSearchPage(initialSource: activeLegado),
+        ),
+      );
+      return;
+    }
+    final active = PluginManager.instance.activePlugin;
+    if (active != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => active.supportsSearch
+              ? PluginNovelSearchPage(plugin: active)
+              : PluginSourceSearchDegradedPage(plugin: active),
+        ),
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      SearchRoute.open<void>(context, builder: (_) => const SearchPage()),
+    );
   }
 
   /// 官方搜索行右上角的「分类」入口（`alx.xml` `i_y`）。官方点它走
   /// `turnToCategoryTab` → `//category` 路由（`BookCategoryActivity` →
   /// `KmpCategoryFragment`）；这里打开同结构的分类页。
   void _openCategory() {
-    final activeLegado = LegadoSourceStore.instance.activeSource;
-    if (activeLegado != null) {
-      Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: Text('${activeLegado.bookSourceName} · 分类')),
-            body: LegadoSourceHomeBody(source: activeLegado),
-          ),
-        ),
-      );
-      return;
-    }
     final active = PluginManager.instance.activePlugin;
     if (active != null) {
       Navigator.push(
@@ -1121,19 +1088,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// Note: 榜单目录与 rank_id 的来源 — 见
   /// .agents/notes/implemented/feature/2026-09-11-discovery-pages.md
   void _openRanks() {
-    final activeLegado = LegadoSourceStore.instance.activeSource;
-    if (activeLegado != null) {
-      Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: Text('${activeLegado.bookSourceName} · 榜单')),
-            body: LegadoSourceHomeBody(source: activeLegado),
-          ),
-        ),
-      );
-      return;
-    }
     final active = PluginManager.instance.activePlugin;
     if (active != null) {
       Navigator.push(
@@ -1195,15 +1149,11 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _resumeItem(MediaItem item) async {
-    final offlineOnly =
-        item.kind == 'manga' && !(await currentConnectivity()).online;
-    if (!mounted) return;
     if (await openRecentBook(
       context,
       item,
       cache: widget.cacheStore,
       readerStore: widget.readerStore,
-      offlineOnly: offlineOnly,
     )) {
       return;
     }

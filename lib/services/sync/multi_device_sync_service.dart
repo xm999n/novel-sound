@@ -243,7 +243,6 @@ class MultiDeviceSyncService extends ChangeNotifier
       _historySubscription = LibraryStore.instance.historyChanges.listen(
         _historyChanged,
       );
-      LibraryStore.instance.watchedListenable.addListener(_changed);
       LibraryStore.instance.readTimeListenable.addListener(_readTimeChanged);
       ShelfStore.instance.listenable.addListener(_changed);
       ShelfGroupStore.instance.listenable.addListener(_changed);
@@ -738,7 +737,6 @@ class MultiDeviceSyncService extends ChangeNotifier
         LibraryBackup.capture(
           shelf: shelf,
           history: library.history,
-          watched: library.watched,
           groups: groups,
           readingMarks: marks,
           readingStats: stats.isEmpty ? null : stats,
@@ -830,13 +828,10 @@ class MultiDeviceSyncService extends ChangeNotifier
           .toString(),
       cloudShelf: remoteBackup?.shelf.length ?? 0,
       cloudHistory: remoteBackup?.history.length ?? 0,
-      cloudEpisodes: remoteBackup?.episodeCount ?? 0,
       localShelf: localBackup.shelf.length,
       localHistory: localBackup.history.length,
-      localEpisodes: localBackup.episodeCount,
       mergedShelf: backup.shelf.length,
       mergedHistory: backup.history.length,
-      mergedEpisodes: backup.episodeCount,
       localRemovals: current.values.keys
           .where((key) => !desired.values.containsKey(key))
           .length,
@@ -932,28 +927,21 @@ class MultiDeviceSyncService extends ChangeNotifier
       final shelfApplied = await ShelfStore.instance.applySyncedRecords(
         incoming: backup.shelf,
         acceptsCurrent: (shelf) => SyncSnapshot.fromBackup(
-          LibraryBackup.capture(shelf: shelf, history: [], watched: {}),
+          LibraryBackup.capture(shelf: shelf, history: []),
         ).sameDomain(_baseline, 's|'),
       );
       if (shelfApplied) _baseline.replaceDomain(desired, 's|');
       final libraryApplied = await LibraryStore.instance.applySyncedRecords(
         history: backup.history,
-        watched: backup.watched,
-        acceptsCurrent: (history, watched) {
+        acceptsCurrent: (history) {
           final current = SyncSnapshot.fromBackup(
-            LibraryBackup.capture(
-              shelf: [],
-              history: history,
-              watched: watched,
-            ),
+            LibraryBackup.capture(shelf: [], history: history),
           );
-          return current.sameDomain(_baseline, 'h|') &&
-              current.sameDomain(_baseline, 'w|');
+          return current.sameDomain(_baseline, 'h|');
         },
       );
       if (libraryApplied) {
         _baseline.replaceDomain(desired, 'h|');
-        _baseline.replaceDomain(desired, 'w|');
       }
 
       // Expanded sync domains: reading stats, groups, marks, rules, themes, settings.
@@ -1187,7 +1175,6 @@ class MultiDeviceSyncService extends ChangeNotifier
     if (_box == null) return;
     await _historySubscription?.cancel();
     _historySubscription = null;
-    LibraryStore.instance.watchedListenable.removeListener(_changed);
     LibraryStore.instance.readTimeListenable.removeListener(_readTimeChanged);
     ShelfStore.instance.listenable.removeListener(_changed);
     ShelfGroupStore.instance.listenable.removeListener(_changed);

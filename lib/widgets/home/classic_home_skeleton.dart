@@ -4,19 +4,10 @@ import 'home_shelf.dart';
 import 'home_skeleton.dart';
 
 class ClassicHomeSkeleton extends StatelessWidget {
-  const ClassicHomeSkeleton({
-    super.key,
-    this.loadingStatus = '正在加载内容…',
-    this.showLoadingStatus = false,
-  });
-
-  final String loadingStatus;
-  final bool showLoadingStatus;
+  const ClassicHomeSkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) => HomeSkeletonFrame(
-    loadingStatus: loadingStatus,
-    showLoadingStatus: showLoadingStatus,
+  Widget build(BuildContext context) => const HomeSkeletonFrame(
     continueRow: Padding(
       padding: EdgeInsets.fromLTRB(homeGutter, 10, homeGutter, 10),
       child: Row(

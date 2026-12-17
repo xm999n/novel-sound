@@ -11,29 +11,18 @@ import '../models/shuqi_book.dart' show isShuqiItem;
 /// outside this change.
 const kindLabels = {
   'book': '小说',
-  'video': '短剧',
-  'manju': '漫剧',
   'manga': '漫画',
   'audio': '听书',
 };
 
-/// Compact length caption for a search card: 「共93集」 for dramas/manju,
-/// 「216万字」 for novels. Empty when the card carries neither, so callers can
-/// drop the segment instead of rendering a dangling separator.
-///
-/// Search responses ship the length inside the nested card record: novels put
-/// `word_number` on `book_data`, dramas put `episode_cnt` on `video_data`.
-/// Both are real values in the captured payloads, not guesses — see
-/// docs/validation/issue90-search-length-and-score-20261020.md.
+/// Compact length caption for a search card: 「216万字」 for novels. Empty when
+/// the card carries no length, so callers can drop the segment instead of
+/// rendering a dangling separator.
 String mediaLengthLabel(MediaItem item) {
   switch (item.kind) {
     case 'book':
       final words = formatWordCount(item.wordNumber);
       if (words.isNotEmpty) return words;
-    case 'video':
-    case 'manju':
-      final episodes = int.tryParse(item.ep.trim());
-      if (episodes != null && episodes > 0) return '共$episodes集';
   }
   return '';
 }

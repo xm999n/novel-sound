@@ -159,7 +159,6 @@ void main() {
       final backup = LibraryBackup.capture(
         shelf: ShelfStore.instance.records(),
         history: const [],
-        watched: const {},
       );
       final decoded = LibraryBackup.decode(backup.encode());
       final restored = decoded.shelf.firstWhere((r) => r.item.id == '102');

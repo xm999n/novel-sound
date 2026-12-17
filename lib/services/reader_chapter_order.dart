@@ -84,9 +84,7 @@ class ReaderChapterOrder {
   }) {
     if (saved == null) return false;
     if (audioOnly && saved['kind'] != 'audio') return false;
-    final id = audioOnly
-        ? (saved['chapterId'] ?? saved['episodeId'])
-        : (saved['episodeId'] ?? saved['chapterId']);
+    final id = saved['chapterId'];
     if (id is String && id.isNotEmpty) return false;
     return saved['episode'] != null;
   }
@@ -103,9 +101,7 @@ class ReaderChapterOrder {
   }) {
     if (saved == null || source.isEmpty) return null;
     if (audioOnly && saved['kind'] != 'audio') return null;
-    final id = audioOnly
-        ? (saved['chapterId'] ?? saved['episodeId'])
-        : (saved['episodeId'] ?? saved['chapterId']);
+    final id = saved['chapterId'];
     if (id is String && id.isNotEmpty) {
       final index = source.indexWhere((chapter) => chapter.itemId == id);
       return index < 0 ? null : index;

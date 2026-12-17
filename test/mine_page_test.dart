@@ -242,10 +242,10 @@ void main() {
   testWidgets('read-time-only entries reopen with the recorded kind', (
     tester,
   ) async {
-    await readFor(tester, 'orphan-video', 'video');
-    final page = await _openRankedTitle(tester, 'orphan-video');
-    expect(page.item.id, 'orphan-video');
-    expect(page.item.kind, 'video');
+    await readFor(tester, 'orphan-audio', 'audio');
+    final page = await _openRankedTitle(tester, 'orphan-audio');
+    expect(page.item.id, 'orphan-audio');
+    expect(page.item.kind, 'audio');
   });
 
   testWidgets('全部 lists every ranked book and opens the tapped one', (

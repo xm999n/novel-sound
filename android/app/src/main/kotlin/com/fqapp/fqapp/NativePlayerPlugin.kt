@@ -16,20 +16,16 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
-import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
@@ -40,14 +36,10 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.example.shortplay.CryptoNative
@@ -59,10 +51,6 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
-import io.flutter.plugin.common.StandardMessageCodec
-import io.flutter.plugin.platform.PlatformView
-import io.flutter.plugin.platform.PlatformViewFactory
-import io.flutter.view.TextureRegistry
 import java.io.EOFException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -79,13 +67,8 @@ internal const val PLAYER_LOG_TAG = "NativePlayerPlugin"
 @Volatile
 internal var playerDiagnosticsEnabled = false
 
-/** Android stubs throw in local JVM tests; production always uses SystemClock. */
-internal fun nativeElapsedRealtimeMs(): Long =
-    runCatching { SystemClock.elapsedRealtime() }
-        .getOrElse { System.nanoTime() / 1_000_000L }
-
 /**
- * Native ExoPlayer host for DRM (CENC) short dramas and audiobook audio playback.
+ * Native ExoPlayer host for DRM (CENC) and plain audiobook audio playback.
  * Decrypted plaintext is served to ExoPlayer through a [CryptoDataSource] backed
  * by the C crypto core; events are pushed to Flutter over an EventChannel.
  */
@@ -101,17 +84,24 @@ class NativePlayerPlugin internal constructor(
     companion object {
         private const val TAG = PLAYER_LOG_TAG
         private const val POST_NOTIFICATIONS_REQUEST = 7412
-        private const val PIP_VIDEO_VIEW_TYPE = "fqapp/native_player_surface"
 
         @Volatile private var instance: NativePlayerPlugin? = null
 
-        fun dispatchNotificationAction(action: String) {
+        fun dispatchNotificationAction(
+            action: String,
+            owner: String? = null,
+            generation: Long? = null,
+        ) {
             instance?.let { plugin ->
                 plugin.handler.post {
                     if (plugin.attachedToEngine) {
                         plugin.methodChannel.invokeMethod(
                             "onNotificationAction",
-                            mapOf("action" to action)
+                            buildMap<String, Any> {
+                                put("action", action)
+                                if (owner != null) put("owner", owner)
+                                if (generation != null) put("generation", generation)
+                            }
                         )
                     }
                 }
@@ -121,7 +111,6 @@ class NativePlayerPlugin internal constructor(
 
     private lateinit var methodChannel: MethodChannel
     private lateinit var eventChannel: EventChannel
-    private lateinit var textureRegistry: TextureRegistry
     private lateinit var flutterBinding: FlutterPlugin.FlutterPluginBinding
 
     @Volatile private var attachedToEngine = false
@@ -165,14 +154,9 @@ class NativePlayerPlugin internal constructor(
     private data class PlayerInstance(
         val id: Int,
         val player: ExoPlayer,
-        val videoOutput: NativeVideoOutput,
         val diagnosticUrl: String? = null,
-        val decoderSelectionState: SoftwareDecoderSelectionState? = null,
         var positionUpdater: Runnable? = null,
-        var videoDecoderName: String? = null,
         var playWhenReadyIntent: Boolean = false,
-        var decoderReleaseReasonHint: String? = null,
-        var latestVideoCodecError: Exception? = null,
     )
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -187,23 +171,6 @@ class NativePlayerPlugin internal constructor(
         // The offline-file bridge only serves file:// URLs inside the app's
         // download/cache trees; configure it before any playback can occur.
         HttpBridge.configure(binding.applicationContext)
-        textureRegistry = binding.textureRegistry
-        binding.platformViewRegistry.registerViewFactory(
-            PIP_VIDEO_VIEW_TYPE,
-            object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-                override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
-                    val playerId = ((args as? Map<*, *>)?.get("playerId") as? Number)
-                        ?.toInt()
-                        ?: throw IllegalArgumentException("playerId is required")
-                    return PipVideoPlatformView(
-                        context = context,
-                        playerId = playerId,
-                        attachSurface = ::attachPictureInPictureSurface,
-                        detachSurface = ::detachPictureInPictureSurface,
-                    )
-                }
-            },
-        )
         methodChannel = MethodChannel(binding.binaryMessenger, "fqapp/native_player")
         methodChannel.setMethodCallHandler(this)
         eventChannel = EventChannel(binding.binaryMessenger, "fqapp/native_player/events")
@@ -420,10 +387,6 @@ class NativePlayerPlugin internal constructor(
             "create" -> {
                 val cdnUrl = call.requiredArgument<String>("cdnUrl", result) ?: return
                 val keyHex = call.requiredArgument<String>("keyHex", result) ?: return
-                // 缺省/未知取值都退化为自动，保持老客户端的默认行为。
-                val decoder = VideoDecoderPreference.fromName(
-                    call.argument<String>("videoDecoder")
-                )
                 // 纯音频播放器（听书）才能选系统混音器变速；缺省/未知取值退回
                 // Media3 内建的 Sonic，与本次改动前完全一致（issue #129）。
                 val audioOnly = call.argument<Boolean>("audioOnly") == true
@@ -432,20 +395,12 @@ class NativePlayerPlugin internal constructor(
                 } else {
                     AudioRateEngine.BUILT_IN
                 }
-                val strictSoftwareDecoder =
-                    call.argument<String>("decoderOverride")
-                        ?.equals("software", ignoreCase = true) == true
-                val decoderSelectionState =
-                    if (strictSoftwareDecoder) SoftwareDecoderSelectionState() else null
                 handleCreate(
                     cdnUrl,
                     keyHex,
                     PlayerBuildOptions(
-                        decoder = decoder,
                         audioOnly = audioOnly,
                         rateEngine = rateEngine,
-                        strictSoftwareDecoder = strictSoftwareDecoder,
-                        decoderSelectionState = decoderSelectionState,
                     ),
                     // 起播位置：在 prepare() 之前交给 ExoPlayer，等于「初始播放
                     // 位置」而不是「已准备完再 seek」。负值/缺省当 0。
@@ -582,6 +537,16 @@ class NativePlayerPlugin internal constructor(
                         ListenKeepAliveService.EXTRA_SPEED,
                         call.argument<Number>("speed")?.toFloat() ?: 1f
                     )
+                    // Notification actions carry this playback session token
+                    // so stale buttons cannot control a switched chapter.
+                    putExtra(
+                        ListenKeepAliveService.EXTRA_OWNER,
+                        call.argument<String>("owner")
+                    )
+                    putExtra(
+                        ListenKeepAliveService.EXTRA_GENERATION,
+                        call.argument<Number>("generation")?.toLong() ?: 0L
+                    )
                 }
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -637,10 +602,7 @@ class NativePlayerPlugin internal constructor(
     private fun playbackStatistics(id: Int): Map<String, Any> {
         val player = players[id]?.player ?: return emptyMap()
         return try {
-            val videoFormat = player.videoFormat
             val audioFormat = player.audioFormat
-            val counters = player.videoDecoderCounters
-            counters?.ensureUpdated()
             val bandwidthMeter = DefaultBandwidthMeter.getSingletonInstance(
                 flutterBinding.applicationContext
             )
@@ -650,24 +612,10 @@ class NativePlayerPlugin internal constructor(
                     if (value > 0) put(key, value)
                 }
 
-                fun putNonNegative(key: String, value: Int) {
-                    if (value >= 0) put(key, value)
-                }
-
                 fun putText(key: String, value: String?) {
                     value?.takeIf { it.isNotBlank() }?.let { put(key, it) }
                 }
 
-                videoFormat?.let { format ->
-                    putPositive("videoWidth", format.width)
-                    putPositive("videoHeight", format.height)
-                    if (format.frameRate.isFinite() && format.frameRate > 0f) {
-                        put("frameRate", format.frameRate.toDouble())
-                    }
-                    putText("videoCodec", format.codecs)
-                    putText("videoMimeType", format.sampleMimeType)
-                    putPositive("videoBitrate", format.bitrate)
-                }
                 audioFormat?.let { format ->
                     putText("audioCodec", format.codecs)
                     putText("audioMimeType", format.sampleMimeType)
@@ -678,10 +626,6 @@ class NativePlayerPlugin internal constructor(
                 }
                 bandwidthMeter.bitrateEstimate.takeIf { it > 0L }?.let {
                     put("estimatedBandwidthBps", it)
-                }
-                counters?.let {
-                    putNonNegative("renderedFrames", it.renderedOutputBufferCount)
-                    putNonNegative("droppedFrames", it.droppedBufferCount)
                 }
             }
         } catch (error: Throwable) {
@@ -743,68 +687,29 @@ class NativePlayerPlugin internal constructor(
 
     private fun createPlayer(playerId: Int, options: PlayerBuildOptions, diagnosticUrl: String? = null, configure: (ExoPlayer) -> Unit) {
         if (!attachedToEngine || !pendingPlayerIds.remove(playerId)) return
-        var producer: TextureRegistry.SurfaceProducer? = null
         var player: ExoPlayer? = null
-        var output: NativeVideoOutput? = null
         try {
-            // SurfaceProducer uses decoder buffers directly on Vulkan. The
-            // legacy SurfaceTexture path copies through GL and reallocates a
-            // buffer at each animated display size, causing black video frames.
-            // MediaCodec supplies the buffer dimensions; don't resize the
-            // producer to match the description panel's Flutter rectangle.
-            producer = textureRegistry.createSurfaceProducer()
-            player = playerFactory(flutterBinding.applicationContext, options)
-            output = NativeVideoOutput(player, producer) { diagnostic ->
-                sendEvent(playerId, "surface", diagnostic)
-            }
+            val created = playerFactory(flutterBinding.applicationContext, options)
+            player = created
             val instance = PlayerInstance(
                 id = playerId,
-                player = player,
-                videoOutput = output,
+                player = created,
                 diagnosticUrl = diagnosticUrl,
-                decoderSelectionState = options.decoderSelectionState,
-                playWhenReadyIntent = runCatching { player.playWhenReady }.getOrDefault(false),
+                playWhenReadyIntent = runCatching { created.playWhenReady }.getOrDefault(false),
             )
-            options.decoderSelectionState?.setEmptyListener { mimeType ->
-                handler.post {
-                    failForUnavailableSoftwareDecoder(instance, mimeType)
-                }
-            }
             players[playerId] = instance
-            output.attach()
             setupPlayerListener(instance)
-            configure(player)
-            player.prepare()
-            sendEvent(playerId, "created", output.textureId)
+            configure(created)
+            created.prepare()
+            // Audio-only playback has no surface; Dart still requires a
+            // numeric texture id to complete player creation.
+            sendEvent(playerId, "created", -1)
         } catch (error: Throwable) {
             players.remove(playerId)
-            if (output != null) {
-                try {
-                    output.release("player_creation_failure")
-                } catch (releaseError: Throwable) {
-                    android.util.Log.w(
-                        TAG,
-                        "output cleanup failed: ${releaseError.javaClass.simpleName}"
-                    )
-                }
-            } else {
-                try {
-                    player?.release()
-                } catch (releaseError: Throwable) {
-                    android.util.Log.w(
-                        TAG,
-                        "player cleanup failed: ${releaseError.javaClass.simpleName}"
-                    )
-                } finally {
-                    try {
-                        producer?.release()
-                    } catch (releaseError: Throwable) {
-                        android.util.Log.w(
-                            TAG,
-                            "producer cleanup failed: ${releaseError.javaClass.simpleName}"
-                        )
-                    }
-                }
+            try {
+                player?.release()
+            } catch (releaseError: Throwable) {
+                Log.w(TAG, "player cleanup failed: ${releaseError.javaClass.simpleName}")
             }
             diagnosticUrl?.let(cryptoStream::clearHttpStatus)
             sendEvent(
@@ -822,75 +727,6 @@ class NativePlayerPlugin internal constructor(
         val playerId = instance.id
         val player = instance.player
         val diagnosticUrl = instance.diagnosticUrl
-        var firstFrameSent = false
-
-        player.addAnalyticsListener(object : AnalyticsListener {
-            override fun onVideoDecoderInitialized(
-                eventTime: AnalyticsListener.EventTime,
-                decoderName: String,
-                initializedTimestampMs: Long,
-                initializationDurationMs: Long
-            ) {
-                instance.videoDecoderName = decoderName
-                instance.decoderReleaseReasonHint = null
-                instance.latestVideoCodecError = null
-                sendEvent(
-                    playerId,
-                    "decoderInitialized",
-                    mapOf(
-                        "name" to decoderName,
-                        "nativeTimestampMs" to System.currentTimeMillis(),
-                        "elapsedRealtimeMs" to nativeElapsedRealtimeMs(),
-                    )
-                )
-                if (isSoftwareDecoder(decoderName)) {
-                    maybeSwapToSurfaceTexture(playerId)
-                }
-            }
-
-            override fun onVideoInputFormatChanged(
-                eventTime: AnalyticsListener.EventTime,
-                format: Format,
-                decoderReuseEvaluation: DecoderReuseEvaluation?
-            ) {
-                if (instance.videoDecoderName != null) {
-                    // Media3 exposes the format transition but not the eventual
-                    // release trigger. Keep this as the best available hint;
-                    // teardown and playback errors override it explicitly.
-                    instance.decoderReleaseReasonHint = "format_reconfiguration"
-                }
-            }
-
-            override fun onVideoCodecError(
-                eventTime: AnalyticsListener.EventTime,
-                codecError: Exception
-            ) {
-                instance.latestVideoCodecError = codecError
-                // Analytics can report codec release before Player.onPlayerError.
-                // Preserve the cause if that ordering occurs.
-                instance.decoderReleaseReasonHint = "playback_error"
-            }
-
-            override fun onVideoDecoderReleased(
-                eventTime: AnalyticsListener.EventTime,
-                decoderName: String
-            ) {
-                val actualName = decoderName.ifBlank {
-                    instance.videoDecoderName.orEmpty()
-                }
-                sendEvent(
-                    playerId,
-                    "decoderReleased",
-                    mapOf(
-                        "name" to actualName,
-                        "reason" to (instance.decoderReleaseReasonHint ?: "codec_release"),
-                        "nativeTimestampMs" to System.currentTimeMillis(),
-                        "elapsedRealtimeMs" to nativeElapsedRealtimeMs(),
-                    )
-                )
-                instance.decoderReleaseReasonHint = null
-            }
-        })
 
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -935,39 +771,15 @@ class NativePlayerPlugin internal constructor(
                 sendEvent(playerId, "playWhenReady", playWhenReady)
             }
 
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    val instance = players[playerId] ?: return
-                    handler.post {
-                        if (!attachedToEngine || players[playerId] !== instance) return@post
-                        publishVideoSize(instance, videoSize)
-                    }
-                }
-            }
-
-            override fun onRenderedFirstFrame() {
-                if (!firstFrameSent) {
-                    firstFrameSent = true
-                    sendEvent(playerId, "firstFrame", true)
-                }
-            }
-
             override fun onPlayerError(error: PlaybackException) {
-                instance.decoderSelectionState?.pendingEmptyVideoMime()?.let { mimeType ->
-                    failForUnavailableSoftwareDecoder(instance, mimeType)
-                    return
-                }
                 // "Source error" alone loses the difference between a network
                 // timeout, an expired URL and a server response. Keep the
                 // stable codes for Flutter's user-facing explanation.
-                instance.decoderReleaseReasonHint = "playback_error"
                 val httpError = generateSequence(error as Throwable) { it.cause }
                     .take(8)
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()
-                val decoder = decoderDiagnostics(error, instance)
-                val videoDecoderName =
-                    decoder?.get("name") as? String ?: instance.videoDecoderName
+                val decoder = decoderDiagnostics(error)
                 val playbackParameters =
                     runCatching { player.playbackParameters }.getOrNull()
                 val volume = runCatching { player.volume }.getOrNull()
@@ -986,8 +798,6 @@ class NativePlayerPlugin internal constructor(
                         "playWhenReady" to instance.playWhenReadyIntent,
                         "playbackRate" to playbackParameters?.speed?.toDouble(),
                         "volume" to volume?.toDouble(),
-                        "videoDecoderName" to videoDecoderName,
-                        "isVideoDecoderError" to isVideoDecoderError(error),
                         "decoder" to decoder,
                         "exceptionChain" to nativePlaybackExceptionChain(error),
                     )
@@ -996,10 +806,7 @@ class NativePlayerPlugin internal constructor(
         })
     }
 
-    private fun decoderDiagnostics(
-        error: PlaybackException,
-        instance: PlayerInstance
-    ): Map<String, Any?>? {
+    private fun decoderDiagnostics(error: PlaybackException): Map<String, Any?>? {
         val causes = generateSequence(error as Throwable) { it.cause }.take(12).toList()
         val failure = causes
             .filterIsInstance<DecoderInitializationException>()
@@ -1010,19 +817,11 @@ class NativePlayerPlugin internal constructor(
         val codecException = causes
             .filterIsInstance<MediaCodec.CodecException>()
             .firstOrNull()
-            ?: instance.latestVideoCodecError
-                ?.let { latest ->
-                    generateSequence(latest as Throwable) { it.cause }
-                        .filterIsInstance<MediaCodec.CodecException>()
-                        .firstOrNull()
-                }
         val exoError = causes.filterIsInstance<ExoPlaybackException>().firstOrNull()
-        val selectedName = instance.videoDecoderName
         val decoderName = failure?.codecInfo?.name
             ?: decoderException?.codecInfo?.name
-            ?: selectedName
         val mimeType = failure?.mimeType
-            ?: exoError?.rendererFormat?.sampleMimeType?.takeIf { it.startsWith("video/") }
+            ?: exoError?.rendererFormat?.sampleMimeType
         val diagnosticInfo = safeNativeDiagnosticInfo(
             failure?.diagnosticInfo
                 ?: decoderException?.diagnosticInfo
@@ -1063,60 +862,6 @@ class NativePlayerPlugin internal constructor(
         }
     }
 
-    private fun failForUnavailableSoftwareDecoder(instance: PlayerInstance, mimeType: String) {
-        if (!attachedToEngine ||
-            players[instance.id] !== instance ||
-            instance.decoderSelectionState?.consumeEmpty(mimeType) != true
-        ) {
-            return
-        }
-
-        val playbackParameters =
-            runCatching { instance.player.playbackParameters }.getOrNull()
-        val volume = runCatching { instance.player.volume }.getOrNull()
-        val positionMs = runCatching { instance.player.currentPosition }.getOrNull()
-        val failure = IllegalStateException("no_available_software_decoder")
-        instance.decoderReleaseReasonHint = "playback_error"
-        try {
-            Log.w(PLAYER_LOG_TAG, "player=${instance.id} no_available_software_decoder")
-        } catch (_: Throwable) {
-        }
-        sendEvent(
-            instance.id,
-            "error",
-            mapOf(
-                "message" to "Playback failed",
-                "errorCode" to PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                "httpStatusCode" to null,
-                "positionMs" to positionMs,
-                "playWhenReady" to instance.playWhenReadyIntent,
-                "playbackRate" to playbackParameters?.speed?.toDouble(),
-                "volume" to volume?.toDouble(),
-                "videoDecoderName" to instance.videoDecoderName,
-                "isVideoDecoderError" to true,
-                "decoder" to buildMap {
-                    instance.videoDecoderName?.let { put("name", it) }
-                    put("mimeType", mimeType)
-                    put("phase", "selection")
-                    put("reason", "no_available_software_decoder")
-                },
-                "exceptionChain" to nativePlaybackExceptionChain(failure),
-            )
-        )
-        try {
-            instance.player.stop()
-        } catch (error: Throwable) {
-            try {
-                Log.w(
-                    TAG,
-                    "player=${instance.id} stop after software decoder selection failure failed: " +
-                        error.javaClass.simpleName
-                )
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
     private fun startPositionUpdates(playerId: Int) {
         val instance = players[playerId] ?: return
         instance.positionUpdater?.let(handler::removeCallbacks)
@@ -1148,77 +893,6 @@ class NativePlayerPlugin internal constructor(
         handler.post(updater)
     }
 
-    private fun maybeSwapToSurfaceTexture(playerId: Int) {
-        val instance = players[playerId] ?: return
-        val generation = instance.videoOutput.surfaceGeneration
-        handler.post {
-            if (!attachedToEngine || players[playerId] !== instance) return@post
-            if (!instance.videoOutput.isSurfaceGenerationCurrent(
-                    generation, "software_surface_texture_swap"
-                )) {
-                // The decoder still needs the crop-correct Flutter backend,
-                // but the old task must not act on a later output lifecycle.
-                maybeSwapToSurfaceTexture(playerId)
-                return@post
-            }
-            try {
-                val newTextureId =
-                    instance.videoOutput.swapToSurfaceTexture(textureRegistry)
-                if (newTextureId != null) {
-                    sendEvent(playerId, "textureChanged", newTextureId)
-                }
-            } catch (error: Throwable) {
-                Log.w(TAG, "surface texture swap failed for player $playerId", error)
-            }
-        }
-    }
-
-    private fun attachPictureInPictureSurface(playerId: Int, surface: android.view.Surface): Long {
-        check(Looper.myLooper() == Looper.getMainLooper())
-        if (!attachedToEngine) return -1L
-        val instance = players[playerId] ?: return -1L
-        val generation = instance.videoOutput.attachPictureInPictureSurface(surface)
-        try {
-            publishVideoSize(instance, instance.player.videoSize)
-        } catch (error: Throwable) {
-            // Delivery failure must not hide the token needed to detach the
-            // Surface that was just bound successfully.
-            Log.w(TAG, "video size delivery failed for player $playerId", error)
-        }
-        return generation
-    }
-
-    private fun detachPictureInPictureSurface(
-        playerId: Int,
-        surface: android.view.Surface,
-        generation: Long,
-        reason: String,
-    ) {
-        check(Looper.myLooper() == Looper.getMainLooper())
-        if (!attachedToEngine) return
-        // ExoPlayer's output replacement waits for its renderer messages here.
-        // Posting this work would let SurfaceHolder destroy the old output first.
-        players[playerId]?.videoOutput?.detachPictureInPictureSurface(surface, generation, reason)
-    }
-
-    private fun publishVideoSize(instance: PlayerInstance, videoSize: VideoSize) {
-        if (videoSize.width <= 0 || videoSize.height <= 0) return
-        val formatRotation = instance.player.videoFormat?.rotationDegrees ?: 0
-        eventSink?.success(
-            mapOf(
-                "playerId" to instance.id,
-                "type" to "videoSize",
-                "width" to videoSize.width,
-                "height" to videoSize.height,
-                "rotationCorrection" to
-                    instance.videoOutput.rotationCorrection(formatRotation),
-                "formatRotation" to formatRotation,
-                "handlesCropAndRotation" to
-                    instance.videoOutput.handlesCropAndRotation(),
-            ),
-        )
-    }
-
     private fun sendEvent(playerId: Int, type: String, value: Any) {
         handler.post {
             if (attachedToEngine) {
@@ -1232,15 +906,13 @@ class NativePlayerPlugin internal constructor(
         // must stay cancelled even if the platform thread stalls.
         pendingPlayerIds.remove(id)
         val instance = players.remove(id) ?: return
-        instance.decoderSelectionState?.stopAcceptingEmptyResults()
         instance.positionUpdater?.let(handler::removeCallbacks)
         instance.diagnosticUrl?.let(cryptoStream::clearHttpStatus)
-        instance.decoderReleaseReasonHint = "player_dispose"
         // A throwing release must not abort the remaining teardown steps.
         try {
-            instance.videoOutput.release("player_dispose")
+            instance.player.release()
         } catch (error: Throwable) {
-            android.util.Log.w(
+            Log.w(
                 TAG,
                 "release failed for player $id: ${error.javaClass.simpleName}"
             )
@@ -1379,106 +1051,6 @@ internal fun safeNativeDiagnosticInfo(value: String?): String? =
     value?.replace(nativeDiagnosticUrl, "<redacted-url>")?.take(512)
 
 /**
- * Media3 1.4.1 exposes renderer type and format, but not the track type
- * directly. A video renderer named by Media3 or a video renderer format is
- * definitive; pair it with a codec cause/error so surface errors are excluded.
- */
-internal fun isVideoDecoderError(error: PlaybackException): Boolean {
-    val causes = generateSequence(error as Throwable) { it.cause }.take(12).toList()
-    val exoError = causes.filterIsInstance<ExoPlaybackException>().firstOrNull()
-        ?: return false
-    if (exoError.type != ExoPlaybackException.TYPE_RENDERER) return false
-    val videoRenderer =
-        exoError.rendererFormat?.sampleMimeType?.startsWith("video/") == true ||
-            exoError.rendererName?.contains("VideoRenderer", ignoreCase = true) == true
-    val codecCause = causes.any {
-        it is MediaCodec.CodecException ||
-            it is MediaCodecDecoderException ||
-            it is DecoderInitializationException ||
-            it is DecoderQueryException
-    }
-    val decoderErrorCode = error.errorCode in setOf(
-        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-        PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
-        PlaybackException.ERROR_CODE_DECODING_FAILED,
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-        PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
-    )
-    return videoRenderer && (codecCause || decoderErrorCode)
-}
-
-/**
- * AOSP software decoders (OMX.google.* / c2.android.*) report stride-padded
- * buffers whose padding Flutter's ImageReader texture path draws as a green
- * bar (issue #2). Hardware decoders keep their vendor prefixes
- * (OMX.qcom.* / OMX.Exynos.* / OMX.MTK.* / c2.qti.* / OMX.hisi.* …).
- */
-internal fun isSoftwareDecoder(decoderName: String): Boolean =
-    decoderName.startsWith("OMX.google.") || decoderName.startsWith("c2.android.")
-
-/** 用户选择的视频解码器策略（与 Dart 侧 `VideoDecoderPreference` 同名）。 */
-internal enum class VideoDecoderPreference {
-    AUTOMATIC,
-    HARDWARE,
-    SOFTWARE;
-
-    companion object {
-        fun fromName(value: String?): VideoDecoderPreference = entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: AUTOMATIC
-    }
-}
-
-/**
- * A strict selector can be queried for several MIME types on renderer threads.
- * Record only a real empty video result; decoder init failures with non-empty
- * candidates must not be reclassified as "no software decoder available".
- */
-internal class SoftwareDecoderSelectionState {
-    private val lock = Any()
-    private var pendingEmptyMimeType: String? = null
-    private var emptyListener: ((String) -> Unit)? = null
-
-    fun setEmptyListener(listener: ((String) -> Unit)?) {
-        synchronized(lock) {
-            emptyListener = listener
-        }
-    }
-
-    fun recordEmpty(mimeType: String) {
-        if (!mimeType.startsWith("video/")) return
-        val listener = synchronized(lock) {
-            pendingEmptyMimeType = mimeType
-            emptyListener
-        }
-        listener?.invoke(mimeType)
-    }
-
-    fun recordAvailable(mimeType: String) {
-        synchronized(lock) {
-            if (pendingEmptyMimeType == mimeType) pendingEmptyMimeType = null
-        }
-    }
-
-    fun pendingEmptyVideoMime(): String? = synchronized(lock) {
-        pendingEmptyMimeType
-    }
-
-    fun consumeEmpty(mimeType: String): Boolean = synchronized(lock) {
-        if (pendingEmptyMimeType != mimeType) return@synchronized false
-        pendingEmptyMimeType = null
-        emptyListener = null
-        true
-    }
-
-    fun stopAcceptingEmptyResults() {
-        synchronized(lock) {
-            pendingEmptyMimeType = null
-            emptyListener = null
-        }
-    }
-}
-
-/**
  * 听书倍速的变速实现（与 Dart 侧 `AudioRateEngine` 同名，issue #129）。
  *
  * [BUILT_IN] = Media3 自带的 Sonic 时伸缩（`SonicAudioProcessor`，默认行为）；
@@ -1506,17 +1078,12 @@ internal enum class AudioRateEngine(val wireName: String) {
  * 建播放器时的固定参数。
  *
  * [audioOnly] 是听书专用播放器：只有这种播放器才能选 [AudioRateEngine.PLATFORM]。
- * 视频/短剧必须走 Media3 内建变速，否则音频处理与视频渲染不再步进同一套计时
- * （画面与声音会错位）。
  */
 internal data class PlayerBuildOptions(
-    val decoder: VideoDecoderPreference = VideoDecoderPreference.AUTOMATIC,
     val audioOnly: Boolean = false,
     val rateEngine: AudioRateEngine = AudioRateEngine.BUILT_IN,
-    val strictSoftwareDecoder: Boolean = false,
-    val decoderSelectionState: SoftwareDecoderSelectionState? = null,
 ) {
-    /** 真正生效的变速引擎：视频播放器永远强制内建变速。 */
+    /** 真正生效的变速引擎。 */
     val effectiveRateEngine: AudioRateEngine
         get() = if (audioOnly) rateEngine else AudioRateEngine.BUILT_IN
 }
@@ -1539,14 +1106,13 @@ internal fun nativeOutputSampleRate(): Int = try {
 private const val FALLBACK_SAMPLE_RATE = 48_000
 
 /**
- * 播放器工厂。解码器偏好与变速引擎都是 builder 期定型，事后无法改，
- * 不过两者都会影响 renderer 集合。
+ * 播放器工厂。变速引擎是 builder 期定型，事后无法改。
  */
 internal fun buildPlayer(context: Context, options: PlayerBuildOptions): ExoPlayer {
     // Note: decoder init fallback and 206 diagnostics — see
     // .agents/notes/implemented/bug-fix/2026-10-15-issue2-decoder-initialization-fallback.md.
     // issue #129：听书倍速改由系统混音器做（AudioTrack/APM），高倍速下
-    // 谐噪比明显好于内建 Sonic。默认值 false，视频播放器保持内建变速。
+    // 谐噪比明显好于内建 Sonic。
     val platformRate = options.effectiveRateEngine == AudioRateEngine.PLATFORM
     if (options.audioOnly) {
         // 一行可检索的日志：反馈「高倍速电音/没声音」时能先分清是哪一档。
@@ -1580,29 +1146,11 @@ internal fun buildPlayer(context: Context, options: PlayerBuildOptions): ExoPlay
 
     val renderers = factory
         .setEnableDecoderFallback(true)
-        // 用户选的解码器策略（issue #92）。自动 = 不干预，MediaTek 部分芯片
-        // 在 Android 15 + HEVC + DRM 上硬解静默黑屏（androidx/media#2711），
-        // 没有错误回调，只能让用户手动切软解。
-        .setMediaCodecSelector(
-            when {
-                options.strictSoftwareDecoder ->
-                    SoftwareOnlyCodecSelector(
-                        strict = true,
-                        selectionState = options.decoderSelectionState,
-                    )
-                options.decoder == VideoDecoderPreference.SOFTWARE ->
-                    SoftwareOnlyCodecSelector(strict = false)
-                options.decoder == VideoDecoderPreference.HARDWARE ->
-                    HardwareFirstCodecSelector
-                else -> MediaCodecSelector.DEFAULT
-            }
-        )
         .setEnableAudioTrackPlaybackParams(platformRate)
-    // 默认 LoadControl 要攒够 2.5 秒媒体数据才开始播放（重缓冲门槛 5 秒）：短剧
-    // 一集只有几十秒，这个门槛就是「点开转圈」的一部分固定成本。只降起播门槛，
-    // 第 4 个参数（重缓冲）保持默认——降到 1.5 秒会在吞吐贴着码率时反复
-    // resume→stall。前两个是 DefaultLoadControl 的默认缓冲深度，显式写出只为
-    // 了让「只改了起播门槛」一眼可见；升级 Media3 时需按新默认值核对。
+    // 默认 LoadControl 要攒够 2.5 秒媒体数据才开始播放（重缓冲门槛 5 秒）。
+    // 只降起播门槛，第 4 个参数（重缓冲）保持默认——降到 1.5 秒会在吞吐贴着
+    // 码率时反复 resume→stall。前两个是 DefaultLoadControl 的默认缓冲深度，
+    // 显式写出只为了让「只改了起播门槛」一眼可见；升级 Media3 时需按新默认值核对。
     val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(50_000, 50_000, 800, 5_000)
         .build()
@@ -1610,60 +1158,6 @@ internal fun buildPlayer(context: Context, options: PlayerBuildOptions): ExoPlay
         .setLooper(Looper.getMainLooper())
         .setLoadControl(loadControl)
         .build()
-}
-
-/**
- * 只保留 AOSP 软解码器，用于 [VideoDecoderPreference.SOFTWARE]。
- *
- * 部分 MediaTek 芯片在 Android 15 上播 HEVC + 加密内容时硬解静默黑屏或卡帧，
- * 且不抛任何错误（androidx/media#2711、Google issue 437738589），
- * `setEnableDecoderFallback` 因此永远不会被触发。用户手动选软解时走这里。
- *
- * 过滤规则与 [isSoftwareDecoder] 一致，避免两处判断漂移。普通用户软解偏好
- * 过滤后为空时退回默认列表；运行期恢复的严格覆盖则返回空，绝不悄悄回到硬解。
- */
-internal class SoftwareOnlyCodecSelector(
-    private val strict: Boolean = false,
-    private val delegate: MediaCodecSelector = MediaCodecSelector.DEFAULT,
-    private val selectionState: SoftwareDecoderSelectionState? = null,
-) : MediaCodecSelector {
-    override fun getDecoderInfos(
-        mimeType: String,
-        requiresSecureDecoder: Boolean,
-        requiresTunnelingDecoder: Boolean
-    ): List<MediaCodecInfo> {
-        val all = delegate
-            .getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
-        if (strict && !mimeType.startsWith("video/")) return all
-        val software = all.filter { isSoftwareDecoder(it.name) }
-        if (strict) {
-            if (software.isEmpty()) {
-                selectionState?.recordEmpty(mimeType)
-            } else {
-                selectionState?.recordAvailable(mimeType)
-            }
-        }
-        return if (strict) software else software.ifEmpty { all }
-    }
-}
-
-/**
- * 硬解优先：把系统软解码器排到后面，用于 [VideoDecoderPreference.HARDWARE]。
- *
- * 与 [MediaCodecSelector.DEFAULT] 的唯一差别是排序，不删除任何候选——硬解真的
- * 不可用时仍能回落到软解。
- */
-internal object HardwareFirstCodecSelector : MediaCodecSelector {
-    override fun getDecoderInfos(
-        mimeType: String,
-        requiresSecureDecoder: Boolean,
-        requiresTunnelingDecoder: Boolean
-    ): List<MediaCodecInfo> {
-        val all = MediaCodecSelector.DEFAULT
-            .getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
-        return all.filterNot { isSoftwareDecoder(it.name) } +
-            all.filter { isSoftwareDecoder(it.name) }
-    }
 }
 
 /** Injectable JNI boundary for creation and DataSource range/error checks on the JVM. */

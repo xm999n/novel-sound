@@ -112,18 +112,18 @@ void main() {
       expect(parseHomeCells(payload), isEmpty);
     });
 
-    test('reads the second-stage video flow one cell_view deeper', () {
+    test('reads the second-stage nested cell flow one cell_view deeper', () {
       final payload = {
         'data': {
           'cell_view': {
             'cell_data': [
               {
                 'show_type': 155,
-                'cell_name': '短剧',
+                'cell_name': '推荐',
                 'cell_data': [
                   {
                     'show_type': 339,
-                    'cell_data': [book('v1', '剧一')],
+                    'cell_data': [book('v1', '书一')],
                   },
                 ],
               },
@@ -132,7 +132,7 @@ void main() {
         },
       };
       final cells = parseHomeCells(payload);
-      expect(cells.single.name, '短剧');
+      expect(cells.single.name, '推荐');
       expect(cells.single.flatten().map((i) => i.id), ['v1']);
     });
 

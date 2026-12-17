@@ -2371,13 +2371,10 @@ Future<void> _mountReader(
 }
 
 Future<http.Response> _api(http.Request request) async {
-  // The reader may look up an adapted-drama match when controls open; answer
-  // without a match so no real isolate/network path runs in the fake clock.
-  final data = request.url.path.endsWith('/video-match')
-      ? const <String, Object>{}
-      : const <String, Object>{};
+  // Answer with a neutral empty payload so no real isolate/network path runs
+  // in the fake clock.
   return http.Response(
-    jsonEncode({'code': 0, 'data': data}),
+    jsonEncode({'code': 0, 'data': const <String, Object>{}}),
     200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );

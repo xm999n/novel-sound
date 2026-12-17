@@ -11,51 +11,34 @@ class MinimalShellDock extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onSelected,
-    required this.overVideo,
-    this.showDrama = true,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool overVideo;
-  final bool showDrama;
 
   static const _barHeight = 56.0;
 
   List<(IconData, String)> _itemsFor(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final all = [
+    return [
       (LucideIcons.house, l10n.navHome),
-      (LucideIcons.clapperboard, l10n.navDrama),
       (LucideIcons.library_big, l10n.navBookshelf),
       (LucideIcons.circle_user_round, l10n.navMine),
     ];
-    return showDrama ? all : [all[0], all[2], all[3]];
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
     final eink = einkModeNotifier.value;
-    final darkSurface = palette.dark || overVideo;
-    final bgColor = eink
-        ? Colors.white
-        : overVideo
-        ? const Color(0xFF141416)
-        : palette.surface;
-    final borderColor = eink
-        ? Colors.black
-        : overVideo
-        ? Colors.white.withValues(alpha: 0.10)
-        : palette.line;
+    final bgColor = eink ? Colors.white : palette.surface;
+    final borderColor = eink ? Colors.black : palette.line;
     final unselectedColor = eink
         ? Colors.black.withValues(alpha: 0.65)
-        : overVideo
-        ? Colors.white.withValues(alpha: 0.62)
         : palette.muted;
     final selectedColor = eink
         ? Colors.black
-        : darkSurface
+        : palette.dark
         ? HomePalette.accentOf(context)
         : palette.accentText;
 

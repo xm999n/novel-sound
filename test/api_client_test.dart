@@ -3,70 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fqapp/services/api_client.dart';
-import 'package:fqapp/services/app_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  test(
-    'series detail forwards the requested id to upstream record selection',
-    () async {
-      final requests = <http.Request>[];
-      final transport = MockClient((request) async {
-        requests.add(request);
-        return http.Response.bytes(
-          utf8.encode(
-            jsonEncode({
-              'code': 0,
-              'data': {
-                'video-id': {
-                  'series_id_str': 'series-42',
-                  'series_title': 'Fixture series',
-                  'episode_cnt': 12,
-                },
-              },
-            }),
-          ),
-          200,
-        );
-      });
-      addTearDown(transport.close);
-      final api = ApiClient(
-        client: transport,
-        baseUrl: 'http://localhost:9000',
-      );
-
-      final detail = await api.seriesDetail('series-42');
-
-      expect(detail.title, 'Fixture series');
-      expect(detail.episodeCount, 12);
-      expect(requests.single.url.path, '/api/v1/series/series-42');
-    },
-  );
-
-  test(
-    'series detail strict failures preserve legacy best-effort callers',
-    () async {
-      for (final response in [
-        http.Response('offline', 503),
-        http.Response('{"code":0,"data":{}}', 200),
-        http.Response('{"code":500,"message":"unavailable"}', 200),
-      ]) {
-        final transport = MockClient((_) async => response);
-        addTearDown(transport.close);
-        final api = ApiClient(
-          client: transport,
-          baseUrl: 'http://localhost:9000',
-        );
-        expect((await api.seriesDetail('s1')).isEmpty, isTrue);
-        await expectLater(
-          api.seriesDetail('s1', strict: true),
-          throwsA(isA<ApiException>()),
-        );
-      }
-    },
-  );
-
   const special = 'id &mode=changed#+/中文%';
 
   group('paragraph comments from saved catalogues', () {
@@ -220,7 +160,7 @@ void main() {
 
   for (final wrapped in [false, true]) {
     test(
-      'typed search isolates its source before splitting manju ($wrapped)',
+      'typed search selects its source tab and forwards pagination ($wrapped)',
       () async {
         late Uri sent;
         final payload = {
@@ -232,17 +172,24 @@ void main() {
               'has_more': true,
               'next_offset': 99,
               'data': [
-                {'video_id': 'other', 'title': '其他栏目的漫剧', 'kind': 'manju'},
+                {
+                  'book_id': 'other',
+                  'book_name': '其他栏目的书',
+                },
               ],
             },
             {
-              'title': '短剧',
-              'tab_type': '11',
+              'title': '漫画',
+              'tab_type': 8,
               'has_more': true,
               'next_offset': '27',
               'data': [
-                {'video_id': 'live', 'title': '本栏短剧'},
-                {'video_id': 'animated', 'title': '本栏漫剧', 'kind': 'manju'},
+                {
+                  'book_id': 'target',
+                  'book_name': '本栏漫画',
+                  'genre': '1',
+                  'genre_type': '110',
+                },
               ],
             },
           ],
@@ -262,17 +209,16 @@ void main() {
           baseUrl: 'http://localhost:9000',
         );
 
-        final tabs = await api.searchTabs('作品', tabType: 11, offset: 14);
+        final tabs = await api.searchTabs('作品', tabType: 8, offset: 14);
         expect(sent.path, '/api/v1/search');
         expect(sent.queryParameters, {
           'query': '作品',
-          'tab_type': '11',
+          'tab_type': '8',
           'offset': '14',
           'count': '10',
         });
-        expect(tabs.map((tab) => tab.title), ['短剧', '漫剧']);
-        expect(tabs[0].items.single.id, 'live');
-        expect(tabs[1].items.single.id, 'animated');
+        expect(tabs.map((tab) => tab.title), ['漫画']);
+        expect(tabs.single.items.single.id, 'target');
         expect(
           tabs.every((tab) => tab.hasMore == true && tab.nextOffset == 27),
           isTrue,
@@ -308,11 +254,11 @@ void main() {
     });
     expect(sent.fragment, isEmpty);
 
-    await api.searchTabs(special, page: 3, tabType: 11, offset: 17);
+    await api.searchTabs(special, page: 3, tabType: 2, offset: 17);
     expect(sent.path, '/api/v1/search');
     expect(sent.queryParameters, {
       'query': special,
-      'tab_type': '11',
+      'tab_type': '2',
       'offset': '17',
       'count': '10',
     });
@@ -335,86 +281,13 @@ void main() {
     }
 
     // Novel content goes to the chapter route.
-    await api.content(special, tab: '小说', toneId: special, mode: special);
-    expect(sent.pathSegments[3], special);
-    expect(sent.queryParameters['tone_id'], special);
     await api.contentText(special, tab: '小说');
     expect(sent.pathSegments[3], special);
     expect(sent.fragment, isEmpty);
 
     // Each tab is a distinct route, not a query parameter.
-    await api.content(special, tab: '漫画');
+    await api.contentText(special, tab: '漫画');
     expect(sent.path, contains('/api/v1/manga/'));
-    await api.content(special, tab: '短剧', mode: special);
-    expect(sent.path, contains('/api/v1/videos/'));
-    expect(sent.queryParameters['mode'], special);
-    // 用途参数是本地契约:不给 purpose 时不出现,给出时只追加一个。
-    expect(sent.queryParameters.containsKey('_playback_purpose'), isFalse);
-    await api.content(
-      special,
-      tab: '短剧',
-      mode: special,
-      purpose: PlaybackPurpose.prefetch,
-    );
-    expect(sent.path, contains('/api/v1/videos/'));
-    expect(sent.queryParameters['mode'], special);
-    expect(sent.queryParameters['_playback_purpose'], 'prefetch');
-    // gate key 仍是原始 URL:同 URL 的 foreground/prefetch 合并为一次在飞请求。
-    // 传输 URI 带第一发起者的用途;joiner 不重发,只共享该航班,日志记自己
-    // 请求的用途(queue=shared)。
-    var videoHits = 0;
-    Uri? firstVideoRequest;
-    final flightStarted = Completer<void>();
-    final releaseFlight = Completer<void>();
-    final gatedTransport = MockClient((request) async {
-      videoHits++;
-      firstVideoRequest = request.url;
-      flightStarted.complete();
-      await releaseFlight.future;
-      return http.Response('{"code":200,"data":{}}', 200);
-    });
-    addTearDown(gatedTransport.close);
-    final gatedApi = ApiClient(
-      client: gatedTransport,
-      baseUrl: 'http://localhost:9000',
-    );
-    AppLog.instance.clear();
-    final foreground = gatedApi.content(
-      special,
-      tab: '短剧',
-      mode: 'stream',
-      purpose: PlaybackPurpose.foreground,
-    );
-    // 等第一发起者真正握手后再发 joiner,合并才由 gate key 决定而非时序。
-    await flightStarted.future;
-    final prefetch = gatedApi.content(
-      special,
-      tab: '短剧',
-      mode: 'stream',
-      purpose: PlaybackPurpose.prefetch,
-    );
-    releaseFlight.complete();
-    await Future.wait([foreground, prefetch]);
-    await pumpEventQueue();
-    expect(videoHits, 1);
-    expect(
-      firstVideoRequest!.queryParameters['_playback_purpose'],
-      'foreground',
-    );
-    final apiLogs = AppLog.instance.entries
-        .where((entry) => entry.tag == 'api')
-        .map((entry) => entry.message)
-        .toList();
-    final prefetchLogs = apiLogs
-        .where((message) => message.contains('purpose=prefetch'))
-        .toList();
-    expect(prefetchLogs, hasLength(1));
-    expect(prefetchLogs.single, contains('queue=shared'));
-    final foregroundLogs = apiLogs
-        .where((message) => message.contains('purpose=foreground'))
-        .toList();
-    expect(foregroundLogs, hasLength(1));
-    expect(foregroundLogs.single, isNot(contains('queue=shared')));
     await api.homepageRecommend(tabType: 8, offset: 2, sessionId: special);
     expect(sent.queryParameters, {
       'tab_type': '8',

@@ -598,6 +598,4 @@ MediaItem _copyMediaItem(
   categories: categories ?? source.categories,
   creationStatus: source.creationStatus,
   wordNumber: source.wordNumber,
-  seriesId: source.seriesId,
-  episodeId: source.episodeId,
 );

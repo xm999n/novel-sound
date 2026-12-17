@@ -167,8 +167,7 @@ class IosAudioSession {
     required bool hasPrev,
     required bool hasNext,
 
-    /// `audio`（听书，长语音）或 `video`（影视）。原生侧据此切换
-    /// AVAudioSession 的 mode：影视走 `.moviePlayback`，避免语音优化压音轨。
+    /// `audio`（听书，长语音）。原生侧据此切换 AVAudioSession 的 mode。
     String mode = 'audio',
   }) async {
     if (!owns(owner)) return;

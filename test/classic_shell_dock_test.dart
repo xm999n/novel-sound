@@ -22,10 +22,13 @@ void main() {
   const inset = 4.0;
   const innerRadius = outerRadius - inset;
 
-  // 400 宽屏幕：dock 内容区宽 368 − 8 = 360，均分 4 项 = 90。
+  // 400 宽屏幕：dock 封顶 3 × 90 + 8 = 278 并居中，单项宽 90。
   const itemWidth = 90.0;
-  // 项 i 的背景块 left = 16(页边) + 4(内缩) + i × 90。
-  double selectionLeft(int index) => 20 + index * itemWidth;
+  const dockWidth = itemWidth * 3 + 2 * inset;
+  const pageWidth = 400.0;
+  // 项 i 的背景块 left = dock 左边 + 4(内缩) + i × 90。
+  double selectionLeft(int index) =>
+      (pageWidth - dockWidth) / 2 + inset + index * itemWidth;
 
   Future<void> pumpDock(
     WidgetTester tester, {
@@ -57,7 +60,6 @@ void main() {
             bottomNavigationBar: ClassicShellDock(
               selectedIndex: selectedIndex,
               onSelected: onSelected ?? (_) {},
-              overVideo: false,
             ),
           ),
         ),
@@ -97,7 +99,6 @@ void main() {
                     onSelected(index);
                     setState(() {});
                   },
-                  overVideo: false,
                 ),
               ),
             ),
@@ -159,7 +160,7 @@ void main() {
     );
 
     // 尾项贴边侧（右侧）同样内缩 4px。
-    await pumpDock(tester, selectedIndex: 3);
+    await pumpDock(tester, selectedIndex: 2);
     final lastRect = selectionRect(tester);
     expect(
       dockRect.right - lastRect.right,
@@ -187,7 +188,7 @@ void main() {
   testWidgets('selection backdrop wraps the icon and the label', (
     tester,
   ) async {
-    await pumpDock(tester, selectedIndex: 2);
+    await pumpDock(tester, selectedIndex: 1);
 
     final bgRect = selectionRect(tester);
     final iconRect = tester.getRect(find.byIcon(LucideIcons.library_big));
@@ -301,16 +302,16 @@ void main() {
       initial: 0,
       onSelected: (i) => selected = i,
     );
-    await tester.tap(find.text('书架')); // -> 2，启动弹簧
+    await tester.tap(find.text('书架')); // -> 1，启动弹簧
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60)); // 仍在途中
-    await tester.tap(find.text('我的')); // -> 3，弹簧活跃时再次 _settleTo
+    await tester.tap(find.text('我的')); // -> 2，弹簧活跃时再次 _settleTo
     await tester.pump(); // 若重复 start 活跃 Ticker，此处抛异常
     await tester.pumpAndSettle();
-    expect(selected, 3);
+    expect(selected, 2);
     expect(
       selectionRect(tester).left,
-      moreOrLessEquals(selectionLeft(3), epsilon: 1),
+      moreOrLessEquals(selectionLeft(2), epsilon: 1),
     );
   });
 
@@ -346,16 +347,16 @@ void main() {
       onSelected: (i) => selected = i,
     );
 
-    // 从“书架”（项 2）实际中心起拖，左移 60px（> 半程 45）。
+    // 从“我的”（项 2）实际中心起拖，左移 60px（> 半程 45）。
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('书架')),
+      tester.getCenter(find.text('我的')),
     );
     await gesture.moveBy(const Offset(-60, 0));
     await tester.pump();
 
-    // 未松手：背景块精确跟手（中心 245 − 60 = 185），页面未切换。
+    // 未松手：背景块精确跟手，页面未切换。
     final tracking = selectionRect(tester);
-    expect(tracking.left, moreOrLessEquals(140, epsilon: 1));
+    expect(tracking.left, moreOrLessEquals(selectionLeft(2) - 60, epsilon: 1));
     expect(selected, 2);
 
     // 松手：跨过半程 → 切到项 1，背景块滑到位。
@@ -378,7 +379,7 @@ void main() {
 
     // 慢速小位移（< 半程 45、速度 < 600）：松手回弹，不切换。
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('书架')),
+      tester.getCenter(find.text('我的')),
     );
     await gesture.moveBy(const Offset(-15, 0));
     await tester.pump(const Duration(milliseconds: 50));
@@ -407,7 +408,7 @@ void main() {
       onSelected: (i) => selected = i,
     );
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('书架')),
+      tester.getCenter(find.text('我的')),
     );
     await gesture.moveBy(const Offset(-30, 0));
     await tester.pump();
@@ -446,10 +447,10 @@ void main() {
       onSelected: (i) => selected = i,
     );
 
-    // 从“书架”直接拖向“首页”（跨 2 项）：背景块 clamp 在内容区左端，
+    // 从“我的”直接拖向“首页”（跨 2 项）：背景块 clamp 在内容区左端，
     // 松手按连续位置取整直接落到项 0，页面切换跳过中间项。
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('书架')),
+      tester.getCenter(find.text('我的')),
     );
     await gesture.moveBy(const Offset(-200, 0));
     await tester.pump();
@@ -490,7 +491,7 @@ void main() {
     // widget 测试的事件默认时间戳全为 0，VelocityTracker 拟合不出速度；
     // 显式传递增时间戳才能产生真实甩动速度。
     final gesture = await tester.startGesture(
-      tester.getCenter(find.text('书架')),
+      tester.getCenter(find.text('我的')),
     );
     await gesture.moveBy(
       const Offset(-20, 0),
@@ -513,13 +514,13 @@ void main() {
     tester,
   ) async {
     // 平板宽屏：旧实现用 Expanded 均分整行，dock 被拉伸到 768 宽；
-    // 现在封顶 368 并水平居中，单项宽度与手机一致。
+    // 现在封顶 278 并水平居中，单项宽度与手机一致。
     await pumpDock(tester, selectedIndex: 0, size: const Size(800, 900));
 
     final dockRect = tester.getRect(
       find.byKey(const ValueKey('classic-dock-surface')),
     );
-    expect(dockRect.width, moreOrLessEquals(368, epsilon: 0.01));
+    expect(dockRect.width, moreOrLessEquals(dockWidth, epsilon: 0.01));
     expect(dockRect.center.dx, moreOrLessEquals(400, epsilon: 0.01));
 
     // 单项宽度保持手机的 90（背景块宽 = 均分项宽），同心内缩不变。
@@ -566,7 +567,7 @@ void main() {
     );
     // 深色玻璃下选中文字用 accent。
     expect(
-      tester.widget<Text>(find.text('短剧')).style!.color,
+      tester.widget<Text>(find.text('书架')).style!.color,
       HomePalette.accent,
     );
   });
@@ -583,7 +584,7 @@ void main() {
         onSelected: (index) => selected = index,
       );
 
-      const labels = ['首页', '短剧', '书架', '我的'];
+      const labels = ['首页', '书架', '我的'];
       for (final label in labels) {
         // widget 级：入口的 Semantics 必须显式持有 onTap。
         final semantics = tester.widget<Semantics>(
@@ -615,7 +616,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(selected, 2);
+      expect(selected, 1);
     } finally {
       handle.dispose();
     }

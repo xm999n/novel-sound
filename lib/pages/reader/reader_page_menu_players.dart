@@ -13,15 +13,6 @@ extension _ReaderPageMenuPlayers on _ReaderPageState {
     context,
     bookId: widget.bookId,
     builder: (context, currentBook) {
-      final match = _videoMatch;
-      // iOS 首版没有原生播放器（见 platform_capabilities.dart），观影入口点了
-      // 只会推出一个起不来的播放页，所以与短剧 tab 一致整体不展示。
-      final video =
-          DramaFeaturePreferences.instance.enabled.value &&
-          supportsVideoPlayback &&
-          _preferences.showVideoButton &&
-          match != null &&
-          match.available;
       final reducedMotion =
           preset.isEink ||
           MediaQuery.disableAnimationsOf(context) ||
@@ -42,35 +33,6 @@ extension _ReaderPageMenuPlayers on _ReaderPageState {
                 onOpenBook: currentBook
                     ? () => _setControlsVisible(false)
                     : null,
-              ),
-            ),
-          if (video)
-            // 73 = 听书钮的下边距 20 + 直径 42 + 两颗钮之间 11 的间隙；外层扩到
-            // 48×48 点击热区（各向扩 3dp），视觉位置与间距完全不变。
-            Padding(
-              padding: const EdgeInsets.only(right: 13, bottom: 70),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _loading || _error != null || _openingVideo
-                      ? null
-                      : () => unawaited(_openReaderVideo()),
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Center(
-                      child: ReaderVideoButton(
-                        menuVisibility: _controlsVisibility,
-                        preset: preset,
-                        cover: match.covers[match.seriesId] ?? '',
-                        loading: _openingVideo,
-                        onTap: _loading || _error != null
-                            ? null
-                            : () => unawaited(_openReaderVideo()),
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ),
           IgnorePointer(
@@ -173,7 +135,6 @@ extension _ReaderPageMenuPlayers on _ReaderPageState {
   }
 
   void _loadReaderMenuData() {
-    unawaited(_loadVideoMatch());
     unawaited(_loadReaderTones());
   }
 

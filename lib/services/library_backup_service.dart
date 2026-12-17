@@ -206,7 +206,6 @@ class LibraryBackupService {
       final backup = LibraryBackup.capture(
         shelf: shelf,
         history: snapshot.history,
-        watched: snapshot.watched,
         aiData: data,
         groups: groups,
         readingMarks: readingMarks,
@@ -317,8 +316,10 @@ class LibraryBackupService {
     return (bookmarks: bookmarks, underlines: underlines);
   }
 
-  Future<({int shelf, int history, int episodes, int groups, int assignments})>
-  restore(LibraryBackup backup, {bool captureSnapshot = true}) async {
+  Future<({int shelf, int history, int groups, int assignments})> restore(
+    LibraryBackup backup, {
+    bool captureSnapshot = true,
+  }) async {
     lastReadingMarksRestore = null;
     lastPendingLocalMarksRestore = null;
     lastStatsRestore = null;
@@ -457,7 +458,6 @@ class LibraryBackupService {
       final shelf = await ShelfStore.instance.mergeBackup(backup.shelf);
       final library = await LibraryStore.instance.mergeBackup(
         history: backup.history,
-        watched: backup.watched,
       );
       if (backup.readingStats case final stats? when !stats.isEmpty) {
         lastStatsRestore = await LibraryStore.instance.mergeReadTimeBackup(
@@ -518,7 +518,6 @@ class LibraryBackupService {
       return (
         shelf: shelf,
         history: library.history,
-        episodes: library.episodes,
         groups: merge.groups,
         assignments: merge.assignments,
       );

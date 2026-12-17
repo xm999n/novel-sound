@@ -6,7 +6,7 @@ import 'package:fqapp/widgets/tab_swipe_area.dart';
 /// 宿主：标签下标由它自己持有，等同三个页面把自己的状态交给 [TabSwipeArea]。
 ///
 /// [accept] 为假时拒绝一切切换，用来覆盖「父级不认账」那条分支。
-/// [overlay] 贴在底部，模拟内容自己带横向拖动的层（短剧卡片的进度条）。
+/// [overlay] 贴在底部，模拟内容自己带横向拖动的层（例如进度条）。
 class SwipeHost extends StatefulWidget {
   const SwipeHost({
     super.key,
@@ -273,7 +273,7 @@ void main() {
       ),
     );
 
-    // 底部那条（相当于短剧卡片上的进度条）自己注册了横向拖动、又比外壳
+    // 底部那条（相当于内容自带的进度条）自己注册了横向拖动、又比外壳
     // 内层：事件从内层往外发，它先越过 slop、先 accept，所以那一条归它，
     // 外壳不切标签。作用范围靠命中测试分开，不需要按坐标互斥。
     await tester.drag(

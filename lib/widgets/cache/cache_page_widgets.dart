@@ -5,9 +5,9 @@ import '../home/home_design.dart';
 import '../home/home_feed_states.dart';
 import '../settings/settings_widgets.dart';
 
-/// 离线缓存页（小说 / 短剧）共用的统计卡：图标砖 + 汇总行 + 说明行。
+/// 离线缓存页共用的统计卡：图标砖 + 汇总行 + 说明行。
 ///
-/// 两页原来各画一套 16dp 圆角 Card；统一走 [SettingsGroupCard] 的 20dp 圆角
+/// 统一走 [SettingsGroupCard] 的 20dp 圆角
 /// 与 0.6dp 描边，颜色全部来自 [HomePalette]，墨水屏自动纯黑白。
 class CacheSummaryCard extends StatelessWidget {
   const CacheSummaryCard({

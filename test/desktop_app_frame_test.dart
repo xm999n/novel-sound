@@ -28,7 +28,7 @@ void main() {
     oledModeNotifier.value = false;
   });
 
-  testWidgets('frame title is 什锦铺; global search hides on the drama tab', (
+  testWidgets('frame title is 什锦铺; global search hides on tab 1', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -40,7 +40,7 @@ void main() {
     expect(find.text('番茄小铺'), findsNothing);
     expect(find.byKey(const Key('desktop-search')), findsOneWidget);
 
-    // 短剧分区自带搜索入口：壳层全局搜索隐藏，只留一处搜索。
+    // 第二个分区自带搜索入口：壳层全局搜索隐藏，只留一处搜索。
     desktopTab.value = 1;
     await tester.pump();
     expect(find.byKey(const Key('desktop-search')), findsNothing);
@@ -127,7 +127,7 @@ void main() {
     }
   });
 
-  testWidgets('Hongguo floating navigation yields to utility routes', (
+  testWidgets('navigation pane stays docked on tab 1 and utility routes', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
@@ -143,8 +143,11 @@ void main() {
     );
     desktopTab.value = 1;
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byKey(const Key('desktop-nav-pane'))).width, 88);
-    expect(find.byKey(const Key('desktop-sidebar-toggle')), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('desktop-nav-pane'))).width,
+      200,
+    );
+    expect(find.byKey(const Key('desktop-sidebar-toggle')), findsOneWidget);
 
     DesktopShellState.enterWindowsAuxiliaryRoute();
     await tester.pumpAndSettle();
@@ -156,7 +159,10 @@ void main() {
 
     DesktopShellState.exitWindowsAuxiliaryRoute();
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byKey(const Key('desktop-nav-pane'))).width, 88);
+    expect(
+      tester.getSize(find.byKey(const Key('desktop-nav-pane'))).width,
+      200,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

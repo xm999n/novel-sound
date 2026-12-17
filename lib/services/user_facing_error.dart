@@ -10,7 +10,7 @@ final _hasCuratedText = RegExp(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]');
 
 /// The message a content page (search, ranks, author, comic, home, detail)
 /// shows when a load fails. Raw exceptions can carry signed URLs or backend
-/// response bodies — the rule playback_issue.dart states for the player holds
+/// response bodies — the player rule holds
 /// everywhere: they must never become the on-screen text. A plain English
 /// `TimeoutException after 0:00:20…` in a Chinese UI is the symptom.
 // Note: 错误文案映射的取舍(CJK 才透传)与审查批次记录 — 见

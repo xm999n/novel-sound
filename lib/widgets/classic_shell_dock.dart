@@ -18,19 +18,13 @@ class ClassicShellDock extends StatefulWidget {
     super.key,
     required this.selectedIndex,
     required this.onSelected,
-    required this.overVideo,
     this.animating = false,
-    this.showDrama = true,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  /// 短剧 tab 背后是全屏视频流：dock 按深色外观绘制并跳过实时模糊。
-  final bool overVideo;
-
   final bool animating;
-  final bool showDrama;
 
   @override
   State<ClassicShellDock> createState() => _ClassicShellDockState();
@@ -76,20 +70,18 @@ class _ClassicShellDockState extends State<ClassicShellDock> {
   static const _maxSpringStep = 1 / 30;
 
   /// 单项理想宽度与 dock 总宽上限：手机上内容区自然宽度就是
-  /// 4 × 90 + 8 = 368；平板 / 桌面封顶后居中，不再整行拉伸（对齐
+  /// 3 × 90 + 8 = 278；平板 / 桌面封顶后居中，不再整行拉伸（对齐
   /// GlassDock 的固定宽度策略）。窄屏自适应收缩。
   static const _itemIdealWidth = 90.0;
-  static const _dockMaxWidth = _itemIdealWidth * 4 + _innerInset * 2;
+  static const _dockMaxWidth = _itemIdealWidth * 3 + _innerInset * 2;
 
   static const _allItems = [
     (LucideIcons.house, '首页'),
-    (LucideIcons.clapperboard, '短剧'),
     (LucideIcons.library_big, '书架'),
     (LucideIcons.circle_user_round, '我的'),
   ];
 
-  List<(IconData, String)> get _items =>
-      widget.showDrama ? _allItems : [_allItems[0], _allItems[2], _allItems[3]];
+  List<(IconData, String)> get _items => _allItems;
 
   /// 背景块的连续项序号（欠阻尼弹簧驱动，松手回弹带过冲）。
   final ValueNotifier<double> _selection = ValueNotifier(0);
@@ -122,7 +114,6 @@ class _ClassicShellDockState extends State<ClassicShellDock> {
     final l10n = AppLocalizations.of(context);
     return switch (raw) {
       '首页' => l10n.navHome,
-      '短剧' => l10n.navDrama,
       '书架' => l10n.navBookshelf,
       '我的' => l10n.navMine,
       _ => raw,
@@ -311,12 +302,12 @@ class _ClassicShellDockState extends State<ClassicShellDock> {
   @override
   Widget build(BuildContext context) {
     final palette = HomePalette.of(context);
-    final glassDark = palette.dark || widget.overVideo;
+    final glassDark = palette.dark;
     final eink = einkModeNotifier.value;
     final oled = oledActive();
     final surfaceColor = eink
         ? Colors.white
-        : palette.custom != null && !widget.overVideo
+        : palette.custom != null
         ? palette.surface.withValues(alpha: .92)
         : oled
         ? const Color(0xFF0C0C0E)
@@ -325,7 +316,7 @@ class _ClassicShellDockState extends State<ClassicShellDock> {
         : Colors.white.withValues(alpha: .82);
     final borderColor = eink
         ? Colors.black
-        : palette.custom != null && !widget.overVideo
+        : palette.custom != null
         ? palette.line
         : glassDark
         ? Colors.white.withValues(alpha: .16)
@@ -457,11 +448,7 @@ class _ClassicShellDockState extends State<ClassicShellDock> {
                 ),
                 child: ClipRSuperellipse(
                   borderRadius: borderRadius,
-                  child:
-                      eink ||
-                          (widget.showDrama && widget.selectedIndex == 1) ||
-                          oled ||
-                          usesSoftwareGpuRendering
+                  child: eink || oled || usesSoftwareGpuRendering
                       ? bar
                       : BackdropFilter(
                           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),

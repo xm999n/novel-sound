@@ -18,7 +18,6 @@ import 'package:fqapp/models/chapter_ideas.dart';
 import 'package:fqapp/models/media_item.dart';
 import 'package:fqapp/pages/audio_page.dart';
 import 'package:fqapp/pages/reader_page.dart';
-import 'package:fqapp/pages/player_page.dart';
 import 'package:fqapp/services/ai_reading/ai_settings.dart';
 import 'package:fqapp/services/api_client.dart';
 import 'package:fqapp/services/app_theme.dart';
@@ -26,7 +25,6 @@ import 'package:fqapp/services/app_theme_style.dart';
 import 'package:fqapp/services/audio_preferences.dart';
 import 'package:fqapp/services/listening_session.dart';
 import 'package:fqapp/services/reader_menu_settings.dart';
-import 'package:fqapp/services/playlet_share.dart';
 import 'package:fqapp/services/reader_bookmark_store.dart';
 import 'package:fqapp/services/reader_device.dart';
 import 'package:fqapp/services/reader_preferences.dart';
@@ -38,16 +36,13 @@ import 'package:fqapp/widgets/reader/reader_classic_chrome.dart';
 import 'package:fqapp/widgets/reader/reader_classic_more_sheet.dart';
 import 'package:fqapp/widgets/reader/reader_controls.dart';
 import 'package:fqapp/widgets/reader/reader_floating_rail.dart';
-import 'package:fqapp/widgets/reader/reader_listen_button.dart';
 import 'package:fqapp/widgets/reader/reader_paged_view.dart';
 import 'package:fqapp/widgets/reader/reader_theme.dart';
 import 'package:fqapp/widgets/reader/reader_toast.dart';
-import 'package:fqapp/widgets/reader/reader_video_button.dart';
 
 import 'support/app_ui_host.dart';
 import 'support/fakes.dart';
 import 'support/controlled_player.dart';
-import 'support/series_detail_fixtures.dart' show gappedVideoDirectory;
 
 /// Classic reader chrome (PR #292 task C) against the one live ReaderPage.
 ///
@@ -60,8 +55,6 @@ void main() {
   const ttsChannel = MethodChannel('fqapp/system_tts');
   const ttsEvents = MethodChannel('fqapp/system_tts_events');
   const playerChannel = MethodChannel('fqapp/native_player');
-  final apiPaths = <String>[];
-  var playableVideo = false;
   late List<MethodCall> nativeCalls;
   late Directory hiveDirectory;
 
@@ -70,10 +63,7 @@ void main() {
     // rust-fallback transport captures the ambient `http.Client` when built.
     http.runWithClient(
       () => ApiClient.instance,
-      () => MockClient((request) {
-        apiPaths.add(request.url.path);
-        return _apiHandler(request, playableVideo: playableVideo);
-      }),
+      () => MockClient(_apiHandler),
     );
   });
 
@@ -85,8 +75,6 @@ void main() {
     );
     AudioPreferences.instance.resetForTest();
     ListeningSession.instance.clear();
-    apiPaths.clear();
-    playableVideo = false;
     nativeCalls = [];
     messenger.setMockMethodCallHandler(ttsEvents, (_) async => null);
     messenger.setMockMethodCallHandler(playerChannel, (_) async => null);
@@ -1561,7 +1549,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Linux 在线阅读菜单及设置预览不请求改编剧，仍可听书', (tester) async {
+  testWidgets('Linux 在线阅读菜单及设置预览仍可听书', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final store = AppThemeStyleStore();
@@ -1574,7 +1562,6 @@ void main() {
       audioScope: true,
       preferences: const {
         'audio_listen_engine': 'system',
-        'reader_show_video_button': true,
         'reader_font_size': 24.0,
         ReaderMenuSettings.preferenceKey: '{"progressBarBehavior":"chapter"}',
       },
@@ -1582,7 +1569,6 @@ void main() {
     AudioPreferences.instance.listenEngine.value = ListenEngine.system;
     await pumpReaderAndSettle(tester);
     await _openControls(tester);
-    expect(find.byType(ReaderVideoButton), findsNothing);
 
     final settings = find.byKey(const ValueKey('reader-settings'));
     await tester.tap(settings);
@@ -1593,7 +1579,6 @@ void main() {
     expect(find.text('25'), findsOneWidget);
     await tester.tap(find.byTooltip('关闭排版设置'));
     await pumpReaderAndSettle(tester);
-    expect(find.byType(ReaderVideoButton), findsNothing);
 
     // Tapping the keyed Padding would miss the 42dp circle it centres.
     final listen = find.byKey(const ValueKey('reader-classic-listen-entry'));
@@ -1608,7 +1593,6 @@ void main() {
       reason: '听书入口必须把真实 TTS 起播接上',
     );
     expect(ListeningSession.instance.playing, isTrue);
-    expect(apiPaths.where((path) => path.endsWith('/video-match')), isEmpty);
     expect(find.byKey(const ValueKey('reader-chapter-seek')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('reader-classic-playback-layer')),
@@ -1759,91 +1743,6 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  for (final canPlay in [false, true]) {
-    testWidgets('Android 在线阅读菜单匹配改编剧（目录可用：$canPlay）', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      playableVideo = canPlay;
-      final playerCalls = <String>[];
-      if (canPlay) {
-        messenger.setMockMethodCallHandler(
-          const MethodChannel('fqapp/native_player/events'),
-          (_) async => null,
-        );
-        addTearDown(
-          () => messenger.setMockMethodCallHandler(
-            const MethodChannel('fqapp/native_player/events'),
-            null,
-          ),
-        );
-        messenger.setMockMethodCallHandler(playerChannel, (call) async {
-          playerCalls.add(call.method);
-          if (call.method != 'create') return null;
-          await messenger.handlePlatformMessage(
-            'fqapp/native_player/events',
-            const StandardMethodCodec().encodeSuccessEnvelope({
-              'playerId': 71,
-              'type': 'created',
-              'value': 9,
-            }),
-            (_) {},
-          );
-          return {'playerId': 71};
-        });
-      }
-      final store = AppThemeStyleStore();
-      addTearDown(store.dispose);
-      await store.select(AppThemeStyle.classic);
-      await _mountReader(tester, store);
-      await _openControls(tester);
-      expect(
-        apiPaths,
-        contains('/api/v1/books/reader-classic-chrome/video-match'),
-      );
-      final video = find.byType(ReaderVideoButton);
-      expect(video, findsOneWidget);
-      final listen = find.byType(ReaderListenButton);
-      expect(listen, findsOneWidget);
-      final videoRect = tester.getRect(video);
-      final listenRect = tester.getRect(listen);
-      expect(listenRect.right, closeTo(videoRect.right, 0.5));
-      expect(listenRect.top - videoRect.bottom, closeTo(11, 0.5));
-      await tester.tap(video);
-
-      if (canPlay) {
-        // Directory parsing and series detail use real isolates.
-        for (var i = 0; i < 100 && !playerCalls.contains('play'); i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)),
-          );
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        expect(apiPaths, contains('/api/v1/videos/1098'));
-        expect(
-          apiPaths.where((path) => path == '/api/v1/books/9001/directory'),
-          hasLength(1),
-        );
-        final page = tester.widget<PlayerPage>(find.byType(PlayerPage));
-        expect(page.startIndex, 98);
-        expect(page.eps[98].itemId, '1098');
-        expect(page.eps[98].title, '第99集');
-        expect(page.eps[16].title, '第17集');
-        expect(playerCalls, containsAllInOrder(['create', 'play']));
-      } else {
-        await pumpReaderAndSettle(tester);
-        expect(find.byType(ReaderPage), findsOneWidget);
-        expect(find.text('改编剧暂时无法打开，请稍后重试'), findsOneWidget);
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-      if (canPlay) {
-        // Drain stream cancellations and the native player's retired-ID timer.
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 31));
-      }
-    });
-  }
-
   for (final size in [
     const Size(320, 560),
     const Size(280, 640),
@@ -1911,44 +1810,17 @@ void main() {
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
-Future<http.Response> _apiHandler(
-  http.Request request, {
-  required bool playableVideo,
-}) async {
+Future<http.Response> _apiHandler(http.Request request) async {
   final path = request.url.path;
-  if ((!playableVideo && path.endsWith('/directory')) ||
-      path.contains('/detail')) {
+  if (path.endsWith('/directory') || path.contains('/detail')) {
     return http.Response(
       jsonEncode({'code': 500, 'message': 'boom'}),
       200,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
   }
-  Object data = const <String, Object>{};
-  if (path == '/api/v1/books/9001/directory') {
-    final entries = (gappedVideoDirectory()['data'] as Map)['episodes'] as List;
-    data = {
-      'episodes': [
-        for (final (index, entry) in entries.indexed)
-          {...entry as Map, 'video_id': '${1000 + index}'},
-      ],
-    };
-  } else if (path.startsWith('/api/v1/videos/')) {
-    final id = request.url.pathSegments.last;
-    data = {'video_url': 'https://example.invalid/$id.mp4'};
-  } else if (path.endsWith('/video-match')) {
-    data = const {
-      'match_video_id': '9001',
-      'novel_match_max_item_id': 'c1',
-      'NovelToVideoMap': {
-        'c1': [
-          {'series_id': '9001', 'video_id': '1098'},
-        ],
-      },
-    };
-  }
   return http.Response(
-    jsonEncode({'code': 0, 'data': data}),
+    jsonEncode({'code': 0, 'data': const <String, Object>{}}),
     200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );

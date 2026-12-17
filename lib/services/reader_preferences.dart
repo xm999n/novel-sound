@@ -223,8 +223,6 @@ class ReaderPreferences {
   static const _showParagraphBubblesKey = 'reader_show_paragraph_bubbles';
   static const _paragraphCommentCountKey = 'reader_paragraph_comment_count';
   static const _commentReplyBatchCountKey = 'reader_comment_reply_batch_count';
-  static const _showVideoButtonKey = 'reader_show_video_button';
-  static const _videoChapterSyncKey = 'reader_video_chapter_sync';
   static const _desktopSidebarOpenKey = 'reader_desktop_sidebar_open';
   static const _neighborChapterPrefetchCountKey =
       'reader_neighbor_chapter_prefetch_count';
@@ -358,8 +356,6 @@ class ReaderPreferences {
   final bool showParagraphBubbles;
   final int paragraphCommentCount;
   final int commentReplyBatchCount;
-  final bool showVideoButton;
-  final bool videoChapterSync;
   final bool desktopSidebarOpen;
 
   double get paddingLeft => style.number('paddingLeft', horizontalPadding);
@@ -441,8 +437,6 @@ class ReaderPreferences {
     this.showParagraphBubbles = true,
     this.paragraphCommentCount = 20,
     this.commentReplyBatchCount = 5,
-    this.showVideoButton = true,
-    this.videoChapterSync = true,
     this.desktopSidebarOpen = true,
   }) : readingInfoMode = showReadingInfo == false
            ? ReaderInfoMode.hidden
@@ -512,8 +506,6 @@ class ReaderPreferences {
     bool? showParagraphBubbles,
     int? paragraphCommentCount,
     int? commentReplyBatchCount,
-    bool? showVideoButton,
-    bool? videoChapterSync,
     bool? desktopSidebarOpen,
   }) {
     var nextStyle = style ?? this.style;
@@ -612,8 +604,6 @@ class ReaderPreferences {
           paragraphCommentCount ?? this.paragraphCommentCount,
       commentReplyBatchCount:
           commentReplyBatchCount ?? this.commentReplyBatchCount,
-      showVideoButton: showVideoButton ?? this.showVideoButton,
-      videoChapterSync: videoChapterSync ?? this.videoChapterSync,
       desktopSidebarOpen: desktopSidebarOpen ?? this.desktopSidebarOpen,
     ).normalized();
   }
@@ -696,8 +686,6 @@ class ReaderPreferences {
       showParagraphBubbles: showParagraphBubbles,
       paragraphCommentCount: paragraphCommentCount.clamp(1, 50),
       commentReplyBatchCount: commentReplyBatchCount.clamp(1, 50),
-      showVideoButton: showVideoButton,
-      videoChapterSync: videoChapterSync,
       desktopSidebarOpen: desktopSidebarOpen,
     );
   }
@@ -756,8 +744,6 @@ class ReaderPreferences {
     'showParagraphBubbles': showParagraphBubbles,
     'paragraphCommentCount': paragraphCommentCount,
     'commentReplyBatchCount': commentReplyBatchCount,
-    'showVideoButton': showVideoButton,
-    'videoChapterSync': videoChapterSync,
     'desktopSidebarOpen': desktopSidebarOpen,
   };
 
@@ -947,12 +933,6 @@ class ReaderPreferences {
         'commentReplyBatchCount',
         defaults.commentReplyBatchCount.toDouble(),
       ).round(),
-      showVideoButton: map['showVideoButton'] is bool
-          ? map['showVideoButton'] as bool
-          : defaults.showVideoButton,
-      videoChapterSync: map['videoChapterSync'] is bool
-          ? map['videoChapterSync'] as bool
-          : defaults.videoChapterSync,
       desktopSidebarOpen: map['desktopSidebarOpen'] is bool
           ? map['desktopSidebarOpen'] as bool
           : defaults.desktopSidebarOpen,
@@ -1095,8 +1075,6 @@ class ReaderPreferences {
           (_number(preferences, _paragraphCommentCountKey) ?? 20).round(),
       commentReplyBatchCount:
           (_number(preferences, _commentReplyBatchCountKey) ?? 5).round(),
-      showVideoButton: _boolean(preferences, _showVideoButtonKey) ?? true,
-      videoChapterSync: _boolean(preferences, _videoChapterSyncKey) ?? true,
       desktopSidebarOpen: _boolean(preferences, _desktopSidebarOpenKey) ?? true,
     );
     return _migrateReaderUnits(snapshot).normalized();
@@ -1222,8 +1200,6 @@ class ReaderPreferences {
         _commentReplyBatchCountKey,
         value.commentReplyBatchCount,
       ),
-      preferences.setBool(_showVideoButtonKey, value.showVideoButton),
-      preferences.setBool(_videoChapterSyncKey, value.videoChapterSync),
       preferences.setBool(_desktopSidebarOpenKey, value.desktopSidebarOpen),
     ]);
   }

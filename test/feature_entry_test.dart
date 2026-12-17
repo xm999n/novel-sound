@@ -121,9 +121,9 @@ void main() {
             child: SizedBox(
               width: 360,
               child: FeatureEntry(
-                title: '短剧',
-                subtitle: '播放、缓存与弹幕的全局开关，很长很长很长很长的副标题',
-                icon: Icons.movie_outlined,
+                title: '听书',
+                subtitle: '离线下载与倍速播放的全局开关，很长很长很长很长的副标题',
+                icon: Icons.headphones_outlined,
                 onTap: _noop,
               ),
             ),

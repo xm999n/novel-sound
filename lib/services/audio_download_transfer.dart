@@ -116,7 +116,7 @@ class DownloadSource {
   /// Raw decoded height retained as part of the exact stream identity.
   final int height;
 
-  /// Decoded short edge for drama quality. Audio transfers leave this at 0.
+  /// Decoded short edge for media quality. Audio transfers leave this at 0.
   final int qualityHeight;
 
   DownloadIdentity identity(int total, Uri effective, String? tag) =>

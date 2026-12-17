@@ -12,46 +12,28 @@ class ThemePackageDock extends StatelessWidget {
     this.navigation = const ThemeNavigationSpec(),
     required this.selectedIndex,
     required this.onSelected,
-    required this.showDrama,
-    required this.overVideo,
   });
   final ThemeDockSpec spec;
   final ThemeNavigationSpec navigation;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final bool showDrama;
-  final bool overVideo;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final icons = switch (navigation.iconSet) {
-      'filled' => (Icons.home, Icons.movie, Icons.library_books, Icons.person),
-      'rounded' => (
-        Icons.home_rounded,
-        Icons.movie_rounded,
-        Icons.video_library_rounded,
-        Icons.person_rounded,
-      ),
-      _ => (
-        Icons.home_outlined,
-        Icons.movie_outlined,
-        Icons.library_books_outlined,
-        Icons.person_outline,
-      ),
+      'filled' => (Icons.home, Icons.library_books, Icons.person),
+      'rounded' => (Icons.home_rounded, Icons.library_books_rounded, Icons.person_rounded),
+      _ => (Icons.home_outlined, Icons.library_books_outlined, Icons.person_outline),
     };
     final items = [
       ('home', icons.$1, '首页'),
-      if (showDrama) ('drama', icons.$2, '短剧'),
-      ('shelf', icons.$3, '书架'),
-      ('profile', icons.$4, '我的'),
+      ('shelf', icons.$2, '书架'),
+      ('profile', icons.$3, '我的'),
     ];
-    final selected = !showDrama && selectedIndex > 0
-        ? selectedIndex - 1
-        : selectedIndex;
-    final surface = overVideo ? const Color(0xff17191d) : scheme.surface;
-    final text = overVideo ? Colors.white : scheme.onSurface;
-    final accent = overVideo ? Colors.white : scheme.primary;
+    final surface = scheme.surface;
+    final text = scheme.onSurface;
+    final accent = scheme.primary;
     final radius = spec.floating ? 28.0 : 0.0;
     return SafeArea(
       top: false,
@@ -88,12 +70,10 @@ class ThemePackageDock extends StatelessWidget {
                     for (final (index, item) in items.indexed)
                       Expanded(
                         child: Semantics(
-                          selected: selected == index,
+                          selected: selectedIndex == index,
                           button: true,
                           child: InkWell(
-                            onTap: () => onSelected(
-                              !showDrama && index > 0 ? index + 1 : index,
-                            ),
+                            onTap: () => onSelected(index),
                             child: Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -101,15 +81,17 @@ class ThemePackageDock extends StatelessWidget {
                                   _buildNavIcon(
                                     slot: item.$1,
                                     fallback: item.$2,
-                                    color: selected == index ? accent : text,
+                                    color: selectedIndex == index ? accent : text,
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
                                     item.$3,
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: selected == index ? accent : text,
-                                      fontWeight: selected == index
+                                      color: selectedIndex == index
+                                          ? accent
+                                          : text,
+                                      fontWeight: selectedIndex == index
                                           ? FontWeight.w700
                                           : FontWeight.w400,
                                     ),

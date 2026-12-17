@@ -1326,7 +1326,6 @@ class _ThemeEditorPageState extends State<ThemeEditorPage> {
                         children: [
                           for (final entry in const <(String, String)>[
                             ('home', '首页'),
-                            ('drama', '短剧'),
                             ('shelf', '书架'),
                             ('profile', '我的'),
                           ])
@@ -1796,8 +1795,6 @@ class _ThemePreview extends StatelessWidget {
           navigation: presentation.navigation,
           selectedIndex: 2,
           onSelected: (_) {},
-          showDrama: false,
-          overVideo: false,
         ),
       ],
     ),

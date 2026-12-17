@@ -16,10 +16,9 @@ import 'shuqi_book.dart';
 class LibraryBackup {
   static const maxBytes = 16 * 1024 * 1024;
   static const _maxRecords = 10000;
-  static const _maxEpisodes = 100000;
   static const _maxCategories = 1000;
   static const _format = 'fqapp.library-backup';
-  static const _kinds = {'book', 'audio', 'manga', 'video', 'manju'};
+  static const _kinds = {'book', 'audio', 'manga'};
   static final _idPattern = RegExp(r'^[a-zA-Z0-9_.:-]{1,128}$');
   static final _shuqiBookIdPattern = RegExp(r'^[0-9]{1,20}$');
 
@@ -28,7 +27,6 @@ class LibraryBackup {
 
   /// IDs here are content IDs. Storage keys are reconstructed by LibraryStore.
   final List<Map<String, dynamic>> history;
-  final Map<String, Map<String, int>> watched;
   final int excludedLocalRecords;
 
   /// Base64(gzip(JSON)) AI segment. Null for a v1 backup.
@@ -48,7 +46,6 @@ class LibraryBackup {
     required this.createdAt,
     required this.shelf,
     required this.history,
-    required this.watched,
     required this.excludedLocalRecords,
     this.aiData,
     this.groups = const {},
@@ -58,9 +55,6 @@ class LibraryBackup {
     this.themes,
     this.settings,
   });
-
-  int get episodeCount =>
-      watched.values.fold(0, (total, episodes) => total + episodes.length);
 
   bool get groupsIncluded => groups.isNotEmpty;
 
@@ -72,15 +66,14 @@ class LibraryBackup {
 
   static bool isPortableShelfRecord(ShelfRecord record) {
     final item = record.item;
-    return !item.id.startsWith('local_') &&
-        !(item.seriesId?.startsWith('local_') ?? false) &&
+    return _kinds.contains(item.kind) &&
+        !item.id.startsWith('local_') &&
         !ShelfIdentity.isLocalContentKey(ShelfIdentity.contentKeyOf(item));
   }
 
   factory LibraryBackup.capture({
     required List<ShelfRecord> shelf,
     required List<Map<String, dynamic>> history,
-    required Map<String, Map<String, int>> watched,
     DateTime? createdAt,
     String? aiData,
     Map<String, dynamic> groups = const {},
@@ -140,10 +133,6 @@ class LibraryBackup {
             {..._shelfJson(record), 'cover': _portableCover(record.item.cover)},
       ],
       'history': portableHistory,
-      'watched': [
-        for (final entry in watched.entries)
-          if (include(entry.key)) {'id': entry.key, 'episodes': entry.value},
-      ],
       'excludedLocalRecords': excluded,
       if (portableGroups.isNotEmpty) 'groups': portableGroups,
       if (readingMarks != null && !readingMarks.isEmpty)
@@ -216,8 +205,6 @@ class LibraryBackup {
         wordNumber: record['wordNumber'] == null
             ? 0
             : _integer(record['wordNumber'], '字数', 2147483647),
-        seriesId: common['seriesId'] as String?,
-        episodeId: common['episodeId'] as String?,
       );
       if (!shelfKeys.add(ShelfStore.keyOf(item))) {
         throw const FormatException('备份中有重复的收藏');
@@ -319,25 +306,10 @@ class LibraryBackup {
       }
       history.add(Map.unmodifiable(clean));
     }
-    final watched = <String, Map<String, int>>{};
-    var count = 0;
-    for (final value in _list(raw['watched'])) {
-      final record = _map(value);
-      final id = _id(record['id']);
-      if (watched.containsKey(id)) throw const FormatException('备份中有重复的已看记录');
-      final episodes = _map(record['episodes']);
-      count += episodes.length;
-      if (count > _maxEpisodes) throw const FormatException('已看剧集超过 100000 条');
-      watched[id] = Map.unmodifiable({
-        for (final entry in episodes.entries)
-          _id(entry.key): _integer(entry.value, '已看时间', 8640000000000000),
-      });
-    }
     return LibraryBackup._(
       createdAt: DateTime.fromMillisecondsSinceEpoch(createdAt),
       shelf: List.unmodifiable(shelf),
       history: List.unmodifiable(history),
-      watched: Map.unmodifiable(watched),
       excludedLocalRecords: _integer(
         raw['excludedLocalRecords'] ?? 0,
         '排除条数',
@@ -390,10 +362,6 @@ class LibraryBackup {
       'createdAt': createdAt.millisecondsSinceEpoch,
       'shelf': shelf.map(_shelfJson).toList(),
       'history': history,
-      'watched': [
-        for (final entry in watched.entries)
-          {'id': entry.key, 'episodes': entry.value},
-      ],
       'excludedLocalRecords': excludedLocalRecords,
     };
     // An empty organization is omitted entirely (D-B1); older builds ignore
@@ -501,8 +469,6 @@ class LibraryBackup {
       if (record.item.creationStatus >= 0)
         'creationStatus': record.item.creationStatus,
       if (record.item.wordNumber > 0) 'wordNumber': record.item.wordNumber,
-      if (record.item.seriesId != null) 'seriesId': record.item.seriesId,
-      if (record.item.episodeId != null) 'episodeId': record.item.episodeId,
       'addedAt': record.addedAt.millisecondsSinceEpoch,
       if (record.pinned) 'pinnedAt': record.pinnedAt,
       if (record.note.isNotEmpty) 'note': record.note,
@@ -580,9 +546,6 @@ class LibraryBackup {
         throw FormatException('备份字段 $key 无效或过长');
       }
       clean[key] = key == 'cover' ? _portableCover(value) : value;
-    }
-    for (final key in ['seriesId', 'episodeId']) {
-      if (raw[key] != null && raw[key] != '') clean[key] = _id(raw[key]);
     }
     return clean;
   }

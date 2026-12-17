@@ -156,7 +156,7 @@ mixin _LibraryShelfChrome on _LibraryPageActions {
     return Tooltip(message: label, child: button);
   }
 
-  /// 一级 tab：书架 / 浏览历史 / 收藏 / 已缓存共用同一切换器。
+  /// 一级 tab：书架 / 浏览历史 / 已缓存共用同一切换器。
   ///
   /// dense（issue #478）：这一行只是切换器，不是阅读内容；矮 6dp 换给宫格，
   /// 与经典主题下的一级 tab 行同一套紧凑口径。
@@ -174,39 +174,11 @@ mixin _LibraryShelfChrome on _LibraryPageActions {
   );
 
   /// L2 工具条：分类 / 计数 / 筛选 / 视图。书架 tab 额外带今日已读胶囊；
-  /// 浏览历史不排序不筛来源（design #6），只保留分类；收藏 tab 在工具条
-  /// 下方加 video/manju 类型筛选。
+  /// 浏览历史不排序不筛来源（design #6），只保留分类。
   Widget _toolbar(int count) => LayoutBuilder(
     builder: (context, constraints) {
       final category = ShelfGroupStore.instance.nameOf(_category);
       final active = _activeFilters;
-      if (_tab == 2) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ShelfToolbar(
-              category: category,
-              count: count,
-              activeFilters: active,
-              onCategory: _openCategorySheet,
-              onFilter: _openFilterSheet,
-              onView: () => _openViewSheet(target: ShelfViewTarget.collection),
-              categoryKey: const Key('shelf-category'),
-              filterKey: const Key('shelf-filter'),
-              viewKey: const Key('shelf-view'),
-            ),
-            // 竖向间距链 10 → 8（issue #478）：工具条与筛选行本来就是
-            // 同一组控件，收紧后整块顶部更紧凑，宫格多出 4dp。
-            const SizedBox(height: 8),
-            _CollectionTypeFilter(
-              selected: _collectionFilter,
-              onChanged: (value) => setState(() => _collectionFilter = value),
-            ),
-            _buildShelfSearchBar(2),
-            _cacheStatus(),
-          ],
-        );
-      }
       // 360dp 下今日已读胶囊 + 分类 + 计数 + 筛选 + 视图放不进一行；把胶囊
       // 移到工具条上方，工具条本身仍保持上游的窄屏计数换行规则。
       final narrow = constraints.maxWidth < 420;
@@ -267,7 +239,7 @@ mixin _LibraryShelfChrome on _LibraryPageActions {
   );
 
   /// 离线缓存扫描状态：完成前提示正在检查，失败时说明筛选暂不可用。
-  /// 只有带「来源」筛选的书架 / 收藏 tab 需要它（design §3.5/§7.2）。
+  /// 只有带「来源」筛选的书架 tab 需要它（design §3.5/§7.2）。
   Widget _cacheStatus() {
     if (_cacheScanComplete) return const SizedBox.shrink();
     return Padding(
@@ -300,7 +272,7 @@ mixin _LibraryShelfChrome on _LibraryPageActions {
         Expanded(
           child: Center(
             child: AppText(
-              '已选择 ${_selected.length} ${_tab == 2 ? '部' : '本'}',
+              '已选择 ${_selected.length} 本',
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
           ),
@@ -315,7 +287,7 @@ mixin _LibraryShelfChrome on _LibraryPageActions {
     ),
   );
 
-  /// 三个 tab 共用分类归属；移出书架可撤销，删除历史仍需确认。
+  /// 书架与历史 tab 共用分类归属；移出书架可撤销，删除历史仍需确认。
   Widget _editBottomBar(BuildContext context) {
     final removing = _tab != 1;
     final scheme = Theme.of(context).colorScheme;

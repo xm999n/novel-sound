@@ -1,4 +1,3 @@
-import '../../../services/drama_feature_preferences.dart';
 import '../../../services/eink_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
@@ -258,10 +257,6 @@ class _ReaderMoreSettingsSheetState
         _listeningSection(),
       ],
       if (_shows(ReaderBehaviorCategory.operations)) ...[
-        if (!isLinuxDesktop && DramaFeaturePreferences.visible) ...[
-          const ReaderSettingsDivider(),
-          ..._videoSettings(),
-        ],
         const ReaderSettingsDivider(),
         ReaderSettingsNavRow(
           label: '正文替换',
@@ -310,22 +305,6 @@ class _ReaderMoreSettingsSheetState
       ],
     ),
   );
-
-  List<Widget> _videoSettings() => [
-    const ReaderSettingsSectionHeader(title: '改编剧'),
-    ReaderSettingsSwitchRow(
-      label: '阅读器展示「看」悬浮球',
-      value: value.showVideoButton,
-      onChanged: (on) =>
-          _apply((current) => current.copyWith(showVideoButton: on)),
-    ),
-    ReaderSettingsSwitchRow(
-      label: '按阅读章节播放改编剧',
-      value: value.videoChapterSync,
-      onChanged: (on) =>
-          _apply((current) => current.copyWith(videoChapterSync: on)),
-    ),
-  ];
 
   Widget _listeningSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,

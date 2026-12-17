@@ -57,8 +57,6 @@ const Set<String> portableSettingsAllowlist = {
   'reader_show_paragraph_bubbles',
   'reader_paragraph_comment_count',
   'reader_comment_reply_batch_count',
-  'reader_show_video_button',
-  'reader_video_chapter_sync',
   'reader_desktop_sidebar_open',
   // Shelf view & layout.
   'shelfLayout',
@@ -67,7 +65,6 @@ const Set<String> portableSettingsAllowlist = {
   'shelfSource',
   'shelfCategory',
   'shelfHistoryCategory',
-  'shelfCollectionCategory',
   'shelfGridDensity',
   'shelf3dEnabled',
   'shelfFeaturedCount',
@@ -80,7 +77,6 @@ const Set<String> portableSettingsAllowlist = {
   'book_open_direct_reader_shelf',
   'book_open_direct_reader_discover',
   'haptics_enabled',
-  'drama_feature_enabled',
   'tablet_layout_mode',
   'search_source_preferences_v1',
   // Audio & TTS (portable only; excludes device-specific `system_tts_engine`).
@@ -95,12 +91,7 @@ const Set<String> portableSettingsAllowlist = {
   'system_tts_rate',
   'system_tts_pitch',
   'system_tts_volume',
-  // Danmaku & hotkeys (excludes `player_video_decoder`).
-  'danmaku_enabled',
-  'danmaku_opacity',
-  'danmaku_font_size',
-  'danmaku_speed',
-  'danmaku_display_area',
+  // Boss key shortcut preferences.
   'boss_key_enabled',
   'boss_key_shortcut',
 };
@@ -118,7 +109,7 @@ class ReadingStatsBackup {
 
   static const maxBooks = 5000;
   static const maxDaysPerBook = 800;
-  static const _validKinds = {'book', 'audio', 'manga', 'video', 'manju'};
+  static const _validKinds = {'book', 'audio', 'manga'};
   static final _dayPattern = RegExp(r'^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$');
   static final _idPattern = RegExp(r'^[a-zA-Z0-9_:/-]{1,160}$');
 

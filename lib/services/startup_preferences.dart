@@ -1,13 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'drama_feature_preferences.dart';
-
 /// Root tab shown when the app starts.
 enum StartupPage {
   home('home', '首页', 0),
-  shelf('shelf', '书架', 2),
-  drama('drama', '短剧', 1);
+  shelf('shelf', '书架', 1);
 
   const StartupPage(this.storageName, this.label, this.tabIndex);
 
@@ -16,19 +13,17 @@ enum StartupPage {
   final int tabIndex;
 
   /// Parses persisted values tolerantly so old or malformed preferences never
-  /// block startup.
+  /// block startup. Legacy values for removed root tabs fall back to 书架.
   static StartupPage fromStorage(Object? raw) {
     if (raw is int) {
       return switch (raw) {
-        1 => StartupPage.drama,
-        2 => StartupPage.shelf,
+        1 || 2 => StartupPage.shelf,
         _ => StartupPage.home,
       };
     }
     if (raw is String) {
       return switch (raw.trim().toLowerCase()) {
-        'shelf' || 'bookshelf' || 'library' || '2' => StartupPage.shelf,
-        'drama' || 'video' || '1' => StartupPage.drama,
+        'shelf' || 'bookshelf' || 'library' || '1' || '2' => StartupPage.shelf,
         _ => StartupPage.home,
       };
     }
@@ -59,21 +54,9 @@ class StartupPreferences {
     autoOpenLastRead.value = rawAutoOpen is bool ? rawAutoOpen : false;
   }
 
-  /// Resolves the effective startup page. Whenever the configured entry is
-  /// hidden (for example, `drama` when short drama is disabled), falls back to
-  /// [StartupPage.shelf] (书架).
-  StartupPage resolveDefaultPage({
-    StartupPage? preferred,
-    bool? dramaEnabled,
-    bool Function(StartupPage page)? isEntryVisible,
-  }) {
-    final target = preferred ?? defaultPage.value;
-    final visible = isEntryVisible != null
-        ? isEntryVisible(target)
-        : target != StartupPage.drama ||
-              (dramaEnabled ?? DramaFeaturePreferences.instance.enabled.value);
-    return visible ? target : StartupPage.shelf;
-  }
+  /// Resolves the effective startup page.
+  StartupPage resolveDefaultPage({StartupPage? preferred}) =>
+      preferred ?? defaultPage.value;
 
   Future<void> setDefaultPage(StartupPage page) async {
     final preferences = await SharedPreferences.getInstance();

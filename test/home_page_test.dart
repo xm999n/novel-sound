@@ -17,7 +17,7 @@ import 'package:fqapp/widgets/home/home_skeleton.dart';
 
 void main() {
   testWidgets(
-    'manju, manga and audio tabs show the matching feed after insertion',
+    'manga and audio tabs show the matching feed after insertion',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -62,7 +62,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      for (final label in ['漫剧', '漫画', '听书']) {
+      for (final label in ['漫画', '听书']) {
         final index = HomeNotifier.tabs.indexOf(label);
         final tab = find.byKey(ValueKey('home_category_$index'));
         await tester.ensureVisible(tab);
@@ -446,9 +446,8 @@ void main() {
             () => HomeNotifier(
               homepageLoader:
                   ({int tabType = 2, int offset = 0, String? sessionId}) async {
-                    // Count the novel stream only: the combined feed also asks
-                    // the manju stream (24) for its manju group, which is not
-                    // what this retry assertion is about.
+                    // Count the novel stream only; other fallback sources are
+                    // not what this retry assertion is about.
                     if (tabType == 2) homepageRequests++;
                     if (failing) throw ApiException(message);
                     return const HomepagePage(
@@ -784,10 +783,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(offsets, [0, 1]);
-    // Cold first load paints the `cmc.xml` skeleton with an explicit status,
-    // rather than leaving a blank-looking placeholder.
+    // Cold first load paints the skeleton placeholder, not an empty state.
     expect(find.byType(HomeSkeleton), findsOneWidget);
-    expect(find.text('正在加载首页推荐…'), findsOneWidget);
     expect(find.text('暂无内容'), findsNothing);
 
     secondPage.complete(
@@ -816,9 +813,8 @@ void main() {
             () => HomeNotifier(
               homepageLoader:
                   ({int tabType = 2, int offset = 0, String? sessionId}) async {
-                    // The combined feed also reads the manju stream (24) for its
-                    // manju group; keep it empty so this test tracks the novel
-                    // stream's cursor only.
+                    // Other fallback sources stay empty so this test tracks
+                    // the novel stream's cursor only.
                     if (tabType != 2) {
                       return const HomepagePage(
                         items: [],
@@ -1036,7 +1032,7 @@ void main() {
                     }) async {
                       if (tabType != 2) {
                         return HomepagePage(
-                          items: [item('other-tab', 'video')],
+                          items: [item('other-tab', 'manga')],
                           nextOffset: null,
                           sessionId: null,
                         );

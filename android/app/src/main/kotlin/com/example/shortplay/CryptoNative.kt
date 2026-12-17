@@ -457,7 +457,7 @@ internal fun resolveOfflineFile(url: String, allowedRoots: List<File>): File? {
 /**
  * The directories offline playback may legitimately read from: the app's
  * private files/cache trees (where the Dart download store puts
- * `<support>/offline-video/<itemId>.mp4`), the app-specific external
+ * `<support>/offline-audio/<itemId>`), the app-specific external
  * trees, and the public Downloads directory.
  */
 internal fun appPrivateFileRoots(context: Context): List<File> {
@@ -492,8 +492,8 @@ internal class HttpRangeClient(
     private data class ResponseRange(val length: Long, val total: Long?)
     private val contentRange = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE)
 
-    // 探长度记忆的容量与有效期：一集通常只有 1 个地址，一条剧也就十几集，
-    // 16 条足够跨集复用；TTL 只覆盖「一次起播里的重复 open」，过期重探一次。
+    // 探长度记忆的容量与有效期：一章通常只有 1 个地址，一本书也就几十章，
+    // 16 条足够跨章复用；TTL 只覆盖「一次起播里的重复 open」，过期重探一次。
     private companion object {
         const val SIZE_CACHE_ENTRIES = 16
         const val SIZE_CACHE_TTL_MS = 60_000L

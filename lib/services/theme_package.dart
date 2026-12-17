@@ -408,7 +408,7 @@ class ThemeNavigationSpec {
     this.launcherIcon = 'default',
   });
   static const iconSets = ['outline', 'filled', 'rounded'];
-  static const iconSlots = ['home', 'drama', 'shelf', 'profile'];
+  static const iconSlots = ['home', 'shelf', 'profile'];
   static const launcherIcons = ['default', 'archive', 'study', 'minimal'];
   final String iconSet;
   final Map<String, String> customIcons;

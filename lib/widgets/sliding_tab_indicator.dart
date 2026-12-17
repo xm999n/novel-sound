@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// Geometry helpers for tab strips whose underline slides between tabs.
 ///
-/// Three pages need the same thing (home categories, drama channels, shelf
-/// tabs), so the rules live here instead of in each page:
+/// Two pages need the same thing (home categories, shelf tabs), so the rules
+/// live here instead of in each page:
 ///
 /// - [centres] lays the tabs out and returns each one's centre x;
 /// - [indicatorLeft] puts the underline on a fractional tab position, so it

@@ -176,31 +176,55 @@ void main() {
     expect(ListeningSession.instance.completed, isFalse);
   });
 
-  for (final completed in [false, true]) {
-    testWidgets(
-      'native error at chapter end stays visible (completed=$completed)',
-      (tester) async {
-        final player = _NativeEndingPlayer();
-        final requests = <String>[];
-        await _mount(tester, player: player, sourceRequests: requests);
-        player.emitDuration(const Duration(seconds: 554));
-        player.emitPosition(const Duration(seconds: 553));
-        if (completed) player.endPlayback();
-        player.errors.add(
-          const NativePlaybackException('Playback failed', errorCode: 2001),
-        );
-        await _flush(tester);
-        expect(find.text('播放出错，请稍后重试'), findsOneWidget);
-        expect(find.byKey(const Key('audio_advance_banner')), findsNothing);
-        await tester.pump(const Duration(seconds: 5));
-        await _flush(tester);
-        expect(find.text('播放出错，请稍后重试'), findsOneWidget);
-        expect(ListeningSession.instance.playing, isFalse);
-        expect(player.disposed, isTrue);
-        expect(requests, ['1']);
-      },
-    );
-  }
+  testWidgets(
+    'native error before chapter completion stays visible',
+    (tester) async {
+      final player = _NativeEndingPlayer();
+      final requests = <String>[];
+      await _mount(tester, player: player, sourceRequests: requests);
+      player.emitDuration(const Duration(seconds: 554));
+      player.emitPosition(const Duration(seconds: 553));
+      player.errors.add(
+        const NativePlaybackException('Playback failed', errorCode: 2001),
+      );
+      await _flush(tester);
+      expect(find.text('播放出错，请稍后重试'), findsOneWidget);
+      expect(find.byKey(const Key('audio_advance_banner')), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await _flush(tester);
+      expect(find.text('播放出错，请稍后重试'), findsOneWidget);
+      expect(ListeningSession.instance.playing, isFalse);
+      expect(player.disposed, isTrue);
+      expect(requests, ['1']);
+    },
+  );
+
+  testWidgets(
+    'late native error after chapter completion is ignored during auto-advance',
+    (tester) async {
+      final player = _NativeEndingPlayer();
+      final requests = <String>[];
+      await _mount(tester, player: player, sourceRequests: requests);
+      player.emitDuration(const Duration(seconds: 554));
+      player.emitPosition(const Duration(seconds: 553));
+      player.endPlayback();
+      // Media3 can deliver its decoder error after STATE_ENDED while the next
+      // chapter is already being opened.
+      player.errors.add(
+        const NativePlaybackException('Playback failed', errorCode: 2001),
+      );
+      await _flush(tester);
+      expect(find.text('播放出错，请稍后重试'), findsNothing);
+      expect(find.byKey(const Key('audio_advance_banner')), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await _flush(tester);
+      expect(find.text('播放出错，请稍后重试'), findsNothing);
+      expect(ListeningSession.instance.chapterId, '2');
+      expect(ListeningSession.instance.playing, isTrue);
+      expect(player.disposed, isTrue);
+      expect(requests, ['1', '2']);
+    },
+  );
 
   testWidgets('seek preview keeps the current chapter before release', (
     tester,

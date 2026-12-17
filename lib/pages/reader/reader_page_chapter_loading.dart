@@ -385,7 +385,6 @@ extension _ReaderPageChapterLoading on _ReaderPageState {
   }) async {
     if (_chapters.isEmpty) return;
     _resetAutoRead();
-    _cancelVideoOpen();
     _locationHighlightTimer?.cancel();
     _locationHighlight = null;
     _searchHighlight = null;

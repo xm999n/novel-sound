@@ -61,8 +61,8 @@ Non-identical mechanical substitutions:
 - `glass_dock.dart` is upstream `glass_dock.dart` with `NovelMotion` renamed to
   `WenkuMotion`. `lib/widgets/shell_dock.dart` hosts it with upstream's
   `DockUnderlay` geometry; the bottom blur uses the vendored scroll-edge pass
-  in place of `NativeBackdrop`. Over the short-drama video feed and on OLED
-  black it uses the upstream lightweight (non-refractive) plate.
+  in place of `NativeBackdrop`. On OLED black it uses the upstream lightweight
+  (non-refractive) plate.
 - `wenku_loading.dart` (`loading_ui.dart`), `wenku_reveal.dart`
   (`LoadedContentSequence`/`LoadedContentItem`/`RevealFromTop` from
   `motion_ui.dart`) and `book_collection_layout.dart`
@@ -155,7 +155,7 @@ MuMu follow-up: the three-tab edit bar connects `chooseShelfCategory` to
 `ShelfGroupStore.assignKeys` using source-qualified content keys. Cancelling
 keeps the selection and assignments unchanged. Author-work entries carry the
 profile name, and detail-page shelf writes retain resolved metadata without
-replacing the entry's identity or source. The short-drama cache page groups its
+replacing the entry's identity or source. The cache page groups its
 bulk actions in a shared glass menu instead of crowding the route title; action
 availability and destructive confirmation are unchanged.
 

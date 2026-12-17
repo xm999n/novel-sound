@@ -721,7 +721,7 @@ class DetailArchiveChapterRow extends StatelessWidget {
     required this.onTap,
   });
 
-  /// Zero-based global ordinal; null when only a standalone video is known.
+  /// Zero-based global ordinal.
   final int? index;
   final String title;
   final bool current;

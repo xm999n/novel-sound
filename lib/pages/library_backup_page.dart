@@ -218,8 +218,7 @@ class _LibraryBackupPageState extends State<LibraryBackupPage> {
     final sorted = ids.toList()..sort();
     final titles = {
       for (final record in ShelfStore.instance.records())
-        if (record.item.kind == 'book')
-          record.item.seriesId ?? record.item.id: record.item.title,
+        if (record.item.kind == 'book') record.item.id: record.item.title,
     };
     final selected = await showAiChoiceDialog(
       context,
@@ -291,8 +290,7 @@ class _LibraryBackupPageState extends State<LibraryBackupPage> {
             '便携设置 $settingsAdded 项',
         ];
         _message =
-            '恢复完成：新增 ${result.shelf} 条收藏、${result.history} 条进度、'
-            '${result.episodes} 集已看标记$groups。'
+            '恢复完成：新增 ${result.shelf} 条收藏、${result.history} 条进度$groups。'
             '${extras.isEmpty ? '' : '\n同步合并：${extras.join('、')}。'}\n'
             '保留本机已有收藏/进度 '
             '${backup.shelf.length + backup.history.length - result.shelf - result.history} 条。'
@@ -305,8 +303,7 @@ class _LibraryBackupPageState extends State<LibraryBackupPage> {
   }
 
   static String _counts(LibraryBackup backup) =>
-      '${backup.shelf.length} 条收藏、${backup.history.length} 条进度、'
-      '${backup.episodeCount} 集已看标记'
+      '${backup.shelf.length} 条收藏、${backup.history.length} 条进度'
       '${backup.groupsIncluded ? '、${backup.groupCount} 个分组（${backup.assignmentCount} 条分类归属）' : ''}'
       '${_markCounts(backup)}'
       '${backup.readingStats != null ? '、${backup.readingStats!.bookCount} 本统计' : ''}'
@@ -497,7 +494,6 @@ class _LibraryBackupPageState extends State<LibraryBackupPage> {
                     values: {
                       '收藏': preview.shelf.length,
                       '进度': preview.history.length,
-                      '已看剧集': preview.episodeCount,
                       if (preview.groupsIncluded) ...{
                         '分组': preview.groupCount,
                         '归属': preview.assignmentCount,
@@ -518,10 +514,8 @@ class _LibraryBackupPageState extends State<LibraryBackupPage> {
                   const SizedBox(height: 14),
                   Text(
                     preview.groupsIncluded
-                        ? '只补充缺失的收藏、进度与分组，保留本机已有分组与记录。'
-                              '已看剧集会合并，可重复导入。'
-                        : '只补充缺失的收藏与进度，保留本机已有记录。'
-                              '已看剧集会合并，可重复导入。',
+                        ? '只补充缺失的收藏、进度与分组，保留本机已有分组与记录。可重复导入。'
+                        : '只补充缺失的收藏与进度，保留本机已有记录。可重复导入。',
                     style: muted.copyWith(fontSize: 12),
                   ),
                   if (_preview?.marks case final marks?) ...[
@@ -618,8 +612,8 @@ class _LibraryBackupPageState extends State<LibraryBackupPage> {
                   setState(() => _helpExpanded = value),
               children: [
                 Text(
-                  '包含在线小说、听书、漫画、短剧和漫剧的收藏、已保存进度、'
-                  '已看剧集、阅读统计、书架分组、书签和划线、文本替换规则、'
+                  '包含在线小说、听书和漫画的收藏、已保存进度、'
+                  '阅读统计、书架分组、书签和划线、文本替换规则、'
                   '外观主题与便携阅读设置。\n\n'
                   '本地 TXT / EPUB 原文件、下载缓存、设备本地图片/字体路径、'
                   '账号凭据、WebDAV 密码与 API Key 不会写入备份文件。\n\n'

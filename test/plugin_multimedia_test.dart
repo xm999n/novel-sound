@@ -6,14 +6,14 @@ import 'package:fqapp/services/plugin_manager.dart';
 
 void main() {
   test(
-    'InstalledPlugin detects full 5-media coverage (novel/audio/drama/motion_comic/comic)',
+    'InstalledPlugin detects novel, audio and comic coverage',
     () {
       const fullMedia = InstalledPlugin(
         id: 'org.fqapp.novel_official',
         name: '官方全媒体书源',
         version: '1.2.0',
         author: 'FQApp',
-        description: '覆盖小说/听书/短剧/漫剧/漫画',
+        description: '覆盖小说/听书/漫画',
         zipPath: '/tmp/official.zip',
         capabilities: [
           'home',
@@ -25,8 +25,6 @@ void main() {
           'content',
           'bookReviews',
           'audio',
-          'drama',
-          'motion_comic',
           'comic',
         ],
         httpHosts: [],
@@ -38,24 +36,21 @@ void main() {
 
       expect(fullMedia.supportsNovelFullChain, isTrue);
       expect(fullMedia.supportsAudio, isTrue);
-      expect(fullMedia.supportsDrama, isTrue);
-      expect(fullMedia.supportsMotionComic, isTrue);
       expect(fullMedia.supportsComic, isTrue);
-      expect(fullMedia.supportsAllFiveMediaTypes, isTrue);
     },
   );
 
   testWidgets(
-    'PluginSourceHomeBody shows seven ordered channels and degrades unsupported ones',
+    'PluginSourceHomeBody shows five ordered channels and degrades unsupported ones',
     (tester) async {
-      const dramaOnly = InstalledPlugin(
-        id: 'org.fqapp.short_drama_discover',
-        name: '短剧题材发现',
+      const limited = InstalledPlugin(
+        id: 'org.fqapp.discover_only',
+        name: '发现书源',
         version: '1.0.0',
         author: 'fqapp',
-        description: '仅声明短剧发现能力',
-        zipPath: '/tmp/drama.zip',
-        capabilities: ['discover', 'drama'],
+        description: '仅声明发现能力',
+        zipPath: '/tmp/discover.zip',
+        capabilities: ['discover'],
         httpHosts: [],
         signedRequestHosts: ['api5-normal-sinfonlineb.fqnovel.com'],
         trustLevel: 'official',
@@ -67,7 +62,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: PluginSourceHomeBody(
-              plugin: dramaOnly,
+              plugin: limited,
               loader: (_, _) async => const [],
             ),
           ),
@@ -76,7 +71,7 @@ void main() {
       await tester.pump();
 
       var left = -1.0;
-      for (final label in ['推荐', '小说', '短剧', '漫剧', '漫画', '听书', '短篇']) {
+      for (final label in ['推荐', '小说', '漫画', '听书', '短篇']) {
         final position = tester.getTopLeft(find.text(label)).dx;
         expect(position, greaterThan(left));
         left = position;

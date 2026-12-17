@@ -8,7 +8,6 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import '../models/rank.dart';
 import '../services/api_client.dart';
 import '../services/desktop_platform.dart';
-import '../services/drama_feature_preferences.dart';
 import '../services/rank_cache.dart';
 import '../services/user_facing_error.dart';
 import '../widgets/desktop_shell_scope.dart';
@@ -83,28 +82,10 @@ class _RankPageState extends State<RankPage> {
   @override
   void initState() {
     super.initState();
-    DramaFeaturePreferences.instance.enabled.addListener(_onDramaChanged);
     unawaited(_bootstrap());
   }
 
-  @override
-  void dispose() {
-    DramaFeaturePreferences.instance.enabled.removeListener(_onDramaChanged);
-    super.dispose();
-  }
-
-  bool _showsRank(RankTab tab) =>
-      DramaFeaturePreferences.visible || !tab.isDrama;
-
-  void _onDramaChanged() {
-    final rank = _rank;
-    if ((rank != null && !_showsRank(rank)) ||
-        (_rankIndex < 0 && DramaFeaturePreferences.visible)) {
-      _selectRank(_catalog.tabs.indexWhere(_showsRank));
-    } else {
-      setState(() {});
-    }
-  }
+  bool _showsRank(RankTab tab) => !RankTab.isRemovedBoardName(tab.name);
 
   Future<void> _bootstrap() async {
     final generation = ++_generation;
@@ -149,10 +130,7 @@ class _RankPageState extends State<RankPage> {
   Future<RankBoard> _fetch({required int offset, required int startAt}) {
     final rank = _rank;
     if (rank == null) return Future.value(RankBoard.empty);
-    // The catalogue's sub-categories are novel genres (穿越 / 系统 …);
-    // they mean nothing for drama boards, so drama requests always use
-    // 全部 (0) instead of a stale novel category.
-    final categoryId = rank.isDrama ? 0 : (_category?.id ?? 0);
+    final categoryId = _category?.id ?? 0;
     final loader = widget.pageLoader;
     if (loader != null) {
       return loader(
@@ -320,8 +298,7 @@ class _RankPageState extends State<RankPage> {
                   selectedIndex: visibleRanks.indexOf(_rankIndex),
                   onSelect: (index) => _selectRank(visibleRanks[index]),
                 ),
-              if (_rank?.isDrama == false && _catalog.categories.isNotEmpty)
-                _categoryChips(palette),
+              if (_catalog.categories.isNotEmpty) _categoryChips(palette),
               Expanded(child: _body()),
             ],
           ),
@@ -370,11 +347,7 @@ class _RankPageState extends State<RankPage> {
         onAction: () => unawaited(_bootstrap()),
       );
     }
-    final entries = DramaFeaturePreferences.visible
-        ? _page.entries
-        : _page.entries
-              .where((entry) => DramaFeaturePreferences.allowsKind(entry.kind))
-              .toList();
+    final entries = _page.entries;
     if (_empty || (entries.isEmpty && !_page.hasMore)) {
       return RankStateView(
         key: const Key('rank_empty'),

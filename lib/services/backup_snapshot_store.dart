@@ -226,7 +226,6 @@ class BackupSnapshotStore {
       'reason': reason,
       'shelf': [for (final r in shelfRecords) _encodeShelfRecord(r)],
       'history': libSnap.history,
-      'watched': libSnap.watched,
       'readTimeDays': readTimeDays,
       'readTimeKinds': readTimeKinds,
       'groups': groups,
@@ -317,18 +316,6 @@ class BackupSnapshotStore {
       for (final raw in (decoded['history'] as List? ?? const []))
         if (raw is Map) Map<String, dynamic>.from(raw),
     ];
-    final watched = <String, Map<String, int>>{};
-    final rawWatched = decoded['watched'];
-    if (rawWatched is Map) {
-      for (final entry in rawWatched.entries) {
-        if (entry.value is Map) {
-          watched[entry.key.toString()] = {
-            for (final ep in (entry.value as Map).entries)
-              ep.key.toString(): (ep.value as num).toInt(),
-          };
-        }
-      }
-    }
     final readTimeDays = <String, Map<String, double>>{};
     final rawDays = decoded['readTimeDays'];
     if (rawDays is Map) {
@@ -386,7 +373,6 @@ class BackupSnapshotStore {
     await ShelfStore.instance.replaceAllForRollback(shelf);
     await LibraryStore.instance.replaceAllForRollback(
       history: history,
-      watched: watched,
       readTimeDays: readTimeDays,
       readTimeKinds: readTimeKinds,
     );
@@ -438,8 +424,6 @@ class BackupSnapshotStore {
     if (record.item.creationStatus >= 0)
       'creationStatus': record.item.creationStatus,
     if (record.item.wordNumber > 0) 'wordNumber': record.item.wordNumber,
-    if (record.item.seriesId != null) 'seriesId': record.item.seriesId,
-    if (record.item.episodeId != null) 'episodeId': record.item.episodeId,
     'addedAt': record.addedAt.millisecondsSinceEpoch,
     if (record.pinned) 'pinnedAt': record.pinnedAt,
     if (record.note.isNotEmpty) 'note': record.note,
@@ -476,8 +460,6 @@ class BackupSnapshotStore {
       wordNumber: raw['wordNumber'] is num
           ? (raw['wordNumber'] as num).toInt()
           : 0,
-      seriesId: raw['seriesId']?.toString(),
-      episodeId: raw['episodeId']?.toString(),
     );
     final added = raw['addedAt'];
     final addedAt = added is num && added.isFinite && added >= 0

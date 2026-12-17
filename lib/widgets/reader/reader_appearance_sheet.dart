@@ -913,7 +913,7 @@ class _ReaderAppearanceSheetState
   }
 
   /// 更多设置 opens the existing full sheet (typography, operations, page,
-  /// listening, video, text replacement, e-ink refresh). It is not a second
+  /// listening, text replacement, e-ink refresh). It is not a second
   /// preference owner: its values land back here and are flushed on close.
   Future<void> _openMore() async {
     _flushAll();

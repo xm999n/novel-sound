@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart' show Theme, Divider;
 
 import '../services/app_style_tokens.dart';
-import '../services/drama_feature_preferences.dart';
 import '../services/desktop_platform.dart' show isWindowsDesktop;
 import '../widgets/home/home_design.dart';
 import '../widgets/settings/classic_settings_icons.dart';
@@ -85,7 +84,6 @@ String settingsCategoryCode(String title) => switch (title) {
   '外观设置' => 'SYSTEM / APPEARANCE',
   '阅读设置' => 'SYSTEM / READING',
   '听书设置' => 'SYSTEM / LISTENING',
-  '短剧设置' => 'SYSTEM / DRAMA',
   '网络设置' => 'SYSTEM / NETWORK',
   '功能设置' => 'SYSTEM / FEATURES',
   '核心库' => 'SYSTEM / CORE LIBRARY',
@@ -182,20 +180,8 @@ class _SettingsCategoryPageState extends State<SettingsCategoryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: DramaFeaturePreferences.instance.enabled,
-    builder: (context, enabled, _) => _buildPage(context, enabled),
-  );
-
-  Widget _buildPage(BuildContext context, bool dramaEnabled) {
+  Widget build(BuildContext context) {
     _anchor.track(AppStyleTokens.of(context).style);
-    if (!dramaEnabled && widget.title == '短剧设置') {
-      return SettingsScaffold(
-        title: widget.title,
-        showBack: Navigator.of(context).canPop(),
-        body: const SizedBox.shrink(),
-      );
-    }
     final items = widget.itemsBuilder?.call(context) ?? widget.items;
     if (!isWindowsDesktop) {
       final classic = AppStyleTokens.of(context).isClassic;
@@ -348,7 +334,6 @@ abstract final class SettingsCategoryIcons {
   static const appearance = CupertinoIcons.paintbrush;
   static const reading = CupertinoIcons.book;
   static const listening = CupertinoIcons.waveform;
-  static const drama = CupertinoIcons.play_rectangle;
   static const bossKey = CupertinoIcons.eye_slash;
   static const data = CupertinoIcons.folder;
   static const service = CupertinoIcons.wifi;

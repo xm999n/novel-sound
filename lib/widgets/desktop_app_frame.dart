@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../pages/settings_page.dart';
 import '../services/desktop_platform.dart';
-import '../services/drama_feature_preferences.dart';
 import 'desktop_shell_scope.dart';
 import 'desktop_window_bar.dart';
 import 'home/home_design.dart';
@@ -16,7 +15,6 @@ class DesktopAppFrame extends StatefulWidget {
 
   static const _destinations = <({IconData icon, String label})>[
     (icon: LucideIcons.house, label: '首页'),
-    (icon: LucideIcons.clapperboard, label: '短剧'),
     (icon: LucideIcons.library_big, label: '书架'),
     (icon: LucideIcons.circle_user_round, label: '我的'),
   ];
@@ -32,7 +30,6 @@ class _DesktopAppFrameState extends State<DesktopAppFrame> {
   final _childKey = GlobalKey();
 
   void _select(int index) {
-    if (index == 1 && !DramaFeaturePreferences.instance.enabled.value) return;
     DesktopPlatform.navigatorKey.currentState?.popUntil(
       (route) => route.isFirst,
     );
@@ -57,7 +54,6 @@ class _DesktopAppFrameState extends State<DesktopAppFrame> {
           DesktopPlatform.fullscreen,
           DesktopPlatform.miniWindowMode,
           DesktopShellState.readerChrome,
-          DesktopShellState.playerCleanScreen,
         ]),
         builder: (context, _) {
           final chromeVisible =
@@ -67,24 +63,11 @@ class _DesktopAppFrameState extends State<DesktopAppFrame> {
           final readerChrome = chromeVisible
               ? DesktopShellState.readerChrome.value
               : null;
-          final playerCleanScreen = chromeVisible && readerChrome == null
-              ? DesktopShellState.playerCleanScreen.value
-              : null;
-          final hideNavPane =
-              !chromeVisible ||
-              readerChrome != null ||
-              playerCleanScreen != null;
+          final hideNavPane = !chromeVisible || readerChrome != null;
           final frameCanvas = !chromeVisible
               ? Colors.transparent
-              : (readerChrome?.barBackground ??
-                    (playerCleanScreen != null
-                        ? const Color(0xFF0A0B0E)
-                        : palette.canvas));
-          final frameLine =
-              readerChrome?.border ??
-              (playerCleanScreen != null
-                  ? const Color(0xFF1F2026)
-                  : palette.line);
+              : (readerChrome?.barBackground ?? palette.canvas);
+          final frameLine = readerChrome?.border ?? palette.line;
           final roundedCorner = chromeVisible && !hideNavPane;
           return DesktopShellScope(
             hasFrame: chromeVisible,
@@ -107,7 +90,6 @@ class _DesktopAppFrameState extends State<DesktopAppFrame> {
                               canToggleSidebar: !hideNavPane && canExpand,
                               sidebarExpanded: expanded,
                               readerChrome: readerChrome,
-                              playerCleanScreen: playerCleanScreen,
                             ),
                           Expanded(
                             child: Row(
@@ -195,7 +177,7 @@ class _DesktopNavPane extends StatelessWidget {
     final width = expanded ? 200.0 : 68.0;
     return ValueListenableBuilder<int>(
       valueListenable: desktopTab,
-      builder: (context, selected, _) {
+      builder: (context, _, _) {
         return ListenableBuilder(
           listenable: Listenable.merge([
             DesktopShellState.onSearchPage,
@@ -203,12 +185,7 @@ class _DesktopNavPane extends StatelessWidget {
             DesktopShellState.windowsAuxiliaryRoute,
           ]),
           builder: (context, _) {
-            final floating =
-                isWindowsDesktop &&
-                selected == 1 &&
-                !DesktopShellState.onSearchPage.value &&
-                !DesktopShellState.onSettingsPage.value &&
-                !DesktopShellState.windowsAuxiliaryRoute.value;
+            const floating = false;
             return LayoutBuilder(
               builder: (context, paneConstraints) => AnimatedContainer(
                 duration: palette.eink
@@ -243,74 +220,64 @@ class _DesktopNavPane extends StatelessWidget {
                       builder: (context, selectedIndex, _) =>
                           ValueListenableBuilder<bool>(
                             valueListenable: DesktopShellState.onSettingsPage,
-                            builder: (context, inSettings, _) =>
-                                ValueListenableBuilder<bool>(
-                                  valueListenable:
-                                      DramaFeaturePreferences.instance.enabled,
-                                  builder: (context, showDrama, _) => Column(
-                                    children: [
-                                      const SizedBox(height: 6),
-                                      Expanded(
-                                        child: SingleChildScrollView(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 8,
+                            builder: (context, inSettings, _) => Column(
+                              children: [
+                                const SizedBox(height: 6),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Column(
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i <
+                                              DesktopAppFrame
+                                                  ._destinations
+                                                  .length;
+                                          i++
+                                        )
+                                          _FluentNavItem(
+                                            key: ValueKey('desktop-nav-tab-$i'),
+                                            icon: DesktopAppFrame
+                                                ._destinations[i]
+                                                .icon,
+                                            label: DesktopAppFrame
+                                                ._destinations[i]
+                                                .label,
+                                            selected:
+                                                !inSettings &&
+                                                selectedIndex == i,
+                                            expanded: visualExpanded,
+                                            palette: palette,
+                                            onTap: () => onSelectTab(i),
                                           ),
-                                          child: Column(
-                                            children: [
-                                              for (
-                                                var i = 0;
-                                                i <
-                                                    DesktopAppFrame
-                                                        ._destinations
-                                                        .length;
-                                                i++
-                                              )
-                                                if (showDrama || i != 1)
-                                                  _FluentNavItem(
-                                                    key: ValueKey(
-                                                      'desktop-nav-tab-$i',
-                                                    ),
-                                                    icon: DesktopAppFrame
-                                                        ._destinations[i]
-                                                        .icon,
-                                                    label: DesktopAppFrame
-                                                        ._destinations[i]
-                                                        .label,
-                                                    selected:
-                                                        !inSettings &&
-                                                        selectedIndex == i,
-                                                    expanded: visualExpanded,
-                                                    palette: palette,
-                                                    onTap: () => onSelectTab(i),
-                                                  ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        child: Divider(
-                                          height: 1,
-                                          thickness: 1,
-                                          color: palette.line,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      _FluentNavItem(
-                                        key: const Key('desktop-settings'),
-                                        icon: LucideIcons.settings,
-                                        label: '设置',
-                                        selected: inSettings,
-                                        expanded: visualExpanded,
-                                        palette: palette,
-                                        onTap: onOpenSettings,
-                                      ),
-                                      const SizedBox(height: 10),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: palette.line,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                _FluentNavItem(
+                                  key: const Key('desktop-settings'),
+                                  icon: LucideIcons.settings,
+                                  label: '设置',
+                                  selected: inSettings,
+                                  expanded: visualExpanded,
+                                  palette: palette,
+                                  onTap: onOpenSettings,
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                            ),
                           ),
                     );
                   },

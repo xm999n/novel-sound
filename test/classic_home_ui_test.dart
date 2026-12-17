@@ -1803,7 +1803,7 @@ void main() {
   );
 
   testWidgets(
-    'home top bar places default source capsule at top-left matching category pill and drops rank/drama links',
+    'home keeps the source chip row below the hero',
     (tester) async {
       for (final size in const [
         Size(320, 800),
@@ -1841,7 +1841,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('榜单'), findsNothing);
-        expect(find.text('短剧题材发现'), findsNothing);
 
         final source = find.byKey(const Key('home_source_switcher_button'));
         final search = find.byKey(const Key('home_search_button'));
@@ -1852,22 +1851,10 @@ void main() {
         final sourceRect = tester.getRect(source);
         final searchRect = tester.getRect(search);
         final categoryRect = tester.getRect(category);
-        expect(sourceRect.left, lessThan(searchRect.left));
-        expect(searchRect.left - sourceRect.right, closeTo(8, 0.5));
-        expect(sourceRect.top, closeTo(categoryRect.top, 0.5));
-        expect(sourceRect.height, categoryRect.height);
-
-        final sourceContainer = tester.widget<Container>(
-          find.descendant(of: source, matching: find.byType(Container)).first,
-        );
-        final categoryContainer = tester.widget<Container>(
-          find.descendant(of: category, matching: find.byType(Container)).first,
-        );
-        final sourceDeco = sourceContainer.decoration! as BoxDecoration;
-        final categoryDeco = categoryContainer.decoration! as BoxDecoration;
-        expect(sourceDeco.color, categoryDeco.color);
-        expect(sourceDeco.borderRadius, categoryDeco.borderRadius);
-        expect(sourceDeco.border, categoryDeco.border);
+        // The chip has its own padded row below the hero toolbar.
+        expect(sourceRect.top, greaterThan(searchRect.bottom));
+        expect(sourceRect.left, closeTo(16, 0.5));
+        expect(sourceRect.top, lessThan(categoryRect.bottom));
         expect(tester.takeException(), isNull);
       }
       await tester.binding.setSurfaceSize(null);

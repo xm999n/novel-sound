@@ -43,12 +43,10 @@ class TabletNavigation extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelected,
-    required this.showDrama,
   });
 
   final int selected;
   final ValueChanged<int> onSelected;
-  final bool showDrama;
 
   @override
   Widget build(BuildContext context) {
@@ -103,11 +101,10 @@ class TabletNavigation extends StatelessWidget {
         : navAccent;
     const destinations = [
       (LucideIcons.house, '首页'),
-      (LucideIcons.clapperboard, '短剧'),
       (LucideIcons.library_big, '书架'),
       (LucideIcons.circle_user_round, '我的'),
     ];
-    final indexes = [0, if (showDrama) 1, 2, 3];
+    final indexes = [0, 1, 2];
     return DecoratedBox(
       decoration: BoxDecoration(
         color: bgColor,

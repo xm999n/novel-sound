@@ -16,7 +16,6 @@ import 'package:fqapp/pages/ai_reading/settings/ai_book_settings_page.dart';
 import 'package:fqapp/pages/audio_page.dart';
 import 'package:fqapp/pages/detail_page.dart';
 import 'package:fqapp/pages/comic_download_sheet.dart';
-import 'package:fqapp/pages/drama_download_sheet.dart';
 import 'package:fqapp/pages/reader_page.dart';
 import 'package:fqapp/services/app_theme.dart';
 import 'package:fqapp/services/app_theme_style.dart';
@@ -28,7 +27,6 @@ import 'package:fqapp/services/reader_chapter_order.dart';
 import 'package:fqapp/services/shelf_store.dart';
 import 'package:fqapp/widgets/app_ui/app_ui_scope.dart';
 import 'package:fqapp/widgets/detail/classic_detail_read_bar.dart';
-import 'package:fqapp/widgets/drama_batch_download_button.dart';
 import 'package:fqapp/widgets/detail/detail_chapter_row.dart';
 import 'package:fqapp/widgets/detail/detail_cover_tile.dart';
 import 'package:fqapp/widgets/audio/audio_offline_section.dart';
@@ -369,20 +367,6 @@ void main() {
         download: true,
         action: '开始收听',
       ),
-      (
-        kind: 'video',
-        label: '开始观看',
-        listen: false,
-        download: true,
-        action: '开始观看',
-      ),
-      (
-        kind: 'manju',
-        label: '开始观看',
-        listen: false,
-        download: true,
-        action: '开始观看',
-      ),
     ]) {
       testWidgets('${media.kind} keeps its own primary label and entries', (
         tester,
@@ -399,119 +383,15 @@ void main() {
           find.byKey(const Key('detail_action_下载')),
           media.download ? findsOneWidget : findsNothing,
         );
-        // 漫画/听书/短剧 must not fake a 目录 preview progress bar.
+        // 漫画/听书 must not fake a 目录 preview progress bar.
         expect(
           find.byKey(const Key('detail_preview_chapters')),
           findsOneWidget,
         );
         expect(find.text('全部目录 ›'), findsOneWidget);
         expect(find.text('查看现有章节 ›'), findsNothing);
-        if (media.kind == 'video') {
-          expect(find.byType(DramaBatchDownloadButton), findsNothing);
-          await tester.pumpWidget(const SizedBox.shrink());
-          final partialStore = await _pumpClassic(
-            tester,
-            item: _item(media.kind),
-            chapters: 1,
-            catalogueComplete: false,
-          );
-          addTearDown(partialStore.dispose);
-          expect(find.text('完整目录暂不可用'), findsOneWidget);
-          expect(find.text('查看现有章节 ›'), findsOneWidget);
-          expect(find.text('全部目录 ›'), findsNothing);
-          final action = find.byKey(const Key('detail_directory_button'));
-          expect(tester.widget<HomePressable>(action).semanticLabel, '查看现有章节');
-          await tester.ensureVisible(action);
-          await tester.tap(action);
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const Key('detail_directory_search')),
-            findsOneWidget,
-          );
-          expect(find.text('完整目录暂不可用'), findsWidgets);
-        }
       });
     }
-
-    testWidgets('短剧下载入口在底栏并打开批量选集弹窗', (tester) async {
-      final store = await _pumpClassic(tester, item: _item('video'));
-      addTearDown(store.dispose);
-
-      final download = find.byKey(const Key('detail_action_下载'));
-      final watch = find.byKey(const Key('detail_read_button'));
-      expect(download, findsOneWidget);
-      expect(find.byType(DramaBatchDownloadButton), findsNothing);
-      expect(
-        tester.getTopLeft(download).dx,
-        lessThan(tester.getTopLeft(watch).dx),
-      );
-      expect(
-        tester
-            .widget<ClassicDetailReadBar>(find.byType(ClassicDetailReadBar))
-            .label,
-        '开始观看',
-      );
-      expect(download.hitTestable(), findsOneWidget);
-      expect(watch.hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      if (_captureClassicDetail) {
-        await _captureDetailScreenshot(
-          tester,
-          'detail-download-bottom-bar.png',
-        );
-      }
-
-      await tester.tap(download);
-      await tester.pumpAndSettle();
-      expect(find.byType(DramaDownloadSheet), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('短剧底栏在 320dp 窄屏仍可达', (tester) async {
-      final store = await _pumpClassic(
-        tester,
-        item: _item('video'),
-        size: const Size(320, 560),
-      );
-      addTearDown(store.dispose);
-
-      final download = find.byKey(const Key('detail_action_下载'));
-      final watch = find.byKey(const Key('detail_read_button'));
-      expect(download.hitTestable(), findsOneWidget);
-      expect(watch.hitTestable(), findsOneWidget);
-      expect(
-        tester.getTopLeft(download).dx,
-        lessThan(tester.getTopLeft(watch).dx),
-      );
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('档案短剧详情也把批量下载放进播放底栏', (tester) async {
-      final store = await _pumpClassic(tester, item: _item('manju'));
-      addTearDown(store.dispose);
-
-      await store.select(AppThemeStyle.archive);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(ClassicDetailReadBar), findsOneWidget);
-      expect(find.byType(DetailArchiveDock), findsNothing);
-      expect(
-        find.byKey(const ValueKey('detail_action_shelf_video')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('detail_action_下载')), findsOneWidget);
-      expect(
-        find.byKey(const Key('detail_action_下载')).hitTestable(),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('detail_read_button')).hitTestable(),
-        findsOneWidget,
-      );
-      expect(find.byType(DramaBatchDownloadButton), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
 
     testWidgets('听书详情下载按钮打开离线缓存与音频下载面板', (tester) async {
       final store = await _pumpClassic(
@@ -695,53 +575,6 @@ void main() {
         findsOneWidget,
       );
     });
-  });
-
-  testWidgets('desktop drama keeps download action outside the directory', (
-    tester,
-  ) async {
-    final store = AppThemeStyleStore();
-    addTearDown(store.dispose);
-    await store.select(AppThemeStyle.classic);
-    final previousTargetPlatform = debugDefaultTargetPlatformOverride;
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    addTearDown(() {
-      debugDefaultTargetPlatformOverride = previousTargetPlatform;
-    });
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(
-      _host(
-        store: store,
-        home: DetailPage(
-          item: _item('video'),
-          readerStore: MemoryReaderStore(),
-          chapterCache: MemoryChapterCache(),
-          detailLoader: (id, {String tab = '小说'}) async => {},
-          directoryLoader: (id, {String tab = '小说'}) async => [
-            List.generate(
-              3,
-              (index) => Chapter(
-                itemId: 'episode-${index + 1}',
-                title: '第${index + 1}集 故事的另一种可能',
-                volumeName: '',
-                hasKnownIndex: true,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(const Key('detail_drama_download_button_desktop')),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
   });
 
   group('classic detail entries', () {

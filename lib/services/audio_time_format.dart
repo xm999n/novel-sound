@@ -1,7 +1,7 @@
 /// 听书页专用的时长文案。
 ///
 /// 共用的 `formatPlaybackTime` 会把 75 分 30 秒写成 `75:30`（分钟位一直进位），
-/// 那是视频进度条的既有语义。听书进度药丸需要小时位，因此单独一份格式化，
+/// 听书进度药丸需要小时位，因此单独一份格式化，
 /// 满一小时时输出 `H:MM:SS`，不足一小时仍是 `MM:SS`。
 String formatAudioTime(Duration value, {bool withHours = false}) {
   final seconds = value.inSeconds.clamp(0, 0x7fffffff);

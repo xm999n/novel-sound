@@ -55,7 +55,7 @@ int? resumeAudioChapterIndex(
   List<Chapter> chapters,
 ) {
   if (saved?['kind'] != 'audio') return null;
-  final id = saved?['chapterId'] ?? saved?['episodeId'];
+  final id = saved?['chapterId'];
   if (id is String && id.isNotEmpty) {
     final index = chapters.indexWhere((chapter) => chapter.itemId == id);
     return index < 0 ? null : index;

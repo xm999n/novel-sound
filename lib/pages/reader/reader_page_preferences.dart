@@ -370,7 +370,7 @@ extension _ReaderPagePreferences on _ReaderPageState {
 
   void _showMessage(String message) {
     // Only the solid panel spans the viewport. The enclosing controls Column
-    // also contains the right-hand listen/video buttons and their empty space.
+    // also contains the right-hand listen button and its empty space.
     final classic = AppUiScope.isClassic(context);
     if (classic) {
       _readerNotice?.close();
@@ -481,7 +481,6 @@ extension _ReaderPagePreferences on _ReaderPageState {
     if (visible) _pauseAutoTurn();
     if (visible != _controlsVisible) _dismissReaderNotice();
     if (!visible) {
-      _cancelVideoOpen();
       _finishChapterPreview();
     }
     _setState(() => _controlsVisibility.value = visible);
@@ -556,10 +555,6 @@ extension _ReaderPagePreferences on _ReaderPageState {
   }
 
   void _previewPreferences(ReaderPreferences preferences) {
-    if (!preferences.showVideoButton ||
-        preferences.videoChapterSync != _preferences.videoChapterSync) {
-      _cancelVideoOpen();
-    }
     if (!_settingsPreviewActive) {
       _captureScrollProgress(updateTextOffset: true);
     } else if (_settingsPreviewSourceOffset case final source?) {
@@ -608,7 +603,6 @@ extension _ReaderPagePreferences on _ReaderPageState {
     if (titleFontChanged) {
       unawaited(_loadTitleFont(preferences.style.text('titleFont')));
     }
-    if (_controlsVisible) unawaited(_loadVideoMatch());
   }
 
   Future<void> _showTextReplacement() async {

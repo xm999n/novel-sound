@@ -8,15 +8,11 @@ import 'home_shelf.dart';
 class HomeSkeletonFrame extends StatefulWidget {
   const HomeSkeletonFrame({
     super.key,
-    required this.loadingStatus,
-    this.showLoadingStatus = false,
     required this.continueRow,
     required this.sectionHeader,
     required this.card,
   });
 
-  final String loadingStatus;
-  final bool showLoadingStatus;
   final Widget continueRow;
   final Widget sectionHeader;
   final Widget card;
@@ -35,18 +31,7 @@ class _HomeSkeletonFrameState extends State<HomeSkeletonFrame>
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    if (disableAnimations) {
-      if (_pulse.isAnimating) _pulse.stop();
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat(reverse: true);
-    }
+    )..repeat(reverse: true);
   }
 
   @override
@@ -57,39 +42,12 @@ class _HomeSkeletonFrameState extends State<HomeSkeletonFrame>
 
   @override
   Widget build(BuildContext context) {
-    final palette = HomePalette.of(context);
     final animate = !MediaQuery.disableAnimationsOf(context);
     final body = Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (widget.showLoadingStatus)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(homeGutter, 8, homeGutter, 4),
-              child: Semantics(
-                key: const ValueKey('home-loading-status'),
-                liveRegion: true,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: palette.accentText,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      widget.loadingStatus,
-                      style: TextStyle(fontSize: 13, color: palette.muted),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           widget.continueRow,
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -155,19 +113,10 @@ class HomeSkeletonBar extends StatelessWidget {
 }
 
 class HomeSkeleton extends StatelessWidget {
-  const HomeSkeleton({
-    super.key,
-    this.loadingStatus = '正在加载内容…',
-    this.showLoadingStatus = false,
-  });
-
-  final String loadingStatus;
-  final bool showLoadingStatus;
+  const HomeSkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) => HomeSkeletonFrame(
-    loadingStatus: loadingStatus,
-    showLoadingStatus: showLoadingStatus,
+  Widget build(BuildContext context) => const HomeSkeletonFrame(
     continueRow: _ContinueSkeleton(),
     sectionHeader: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

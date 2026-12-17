@@ -81,7 +81,7 @@ void main() {
     await tester.pumpWidget(build());
     await tester.pump(const Duration(milliseconds: 20));
 
-    // 回程途中父级又 build（短剧切频道时 provider 连续发布状态就会这样）：
+    // 回程途中父级又 build（切频道时 provider 连续发布状态就会这样）：
     // 目标没变，不能再排一次 animateToPage，否则旧 future 立刻完成并提前
     // 清闩，页面在半路就被 `round()` 报成 1 或 2。
     for (var i = 0; i < 4; i++) {

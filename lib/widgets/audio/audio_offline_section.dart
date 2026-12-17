@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/media_item.dart';
 import '../../services/audio_download_store.dart';
 import '../../services/audio_downloader.dart';
+import '../chapter_select_sheet.dart';
 
 /// 听书页「下载」弹层里的**离线音频**区块。
 ///
@@ -20,6 +21,7 @@ class AudioOfflineSection extends StatefulWidget {
     required this.toneId,
     required this.chapters,
     this.readingOrder,
+    this.currentIndex = 0,
     this.downloader,
     this.store,
   });
@@ -32,6 +34,9 @@ class AudioOfflineSection extends StatefulWidget {
   final String toneId;
   final List<Chapter> chapters;
   final List<Chapter>? readingOrder;
+
+  /// 当前播放章在 [readingOrder] 中的位置；快捷下载从这里往后取。
+  final int currentIndex;
 
   /// 测试注入用；生产走单例。
   final AudioDownloader? downloader;
@@ -103,18 +108,32 @@ class _AudioOfflineSectionState extends State<AudioOfflineSection> {
     }
   }
 
+  static const _presetCounts = [20, 50, 100];
+
+  List<Chapter> get _ordered => widget.readingOrder ?? widget.chapters;
+
   List<Chapter> get _pending => [
-    for (final chapter in widget.readingOrder ?? widget.chapters)
+    for (final chapter in _ordered)
       if (!_downloaded.contains(chapter.itemId)) chapter,
   ];
+
+  /// 未下载且位于当前播放章之后的章节（含当前章，当前章已下载时自动跳过）。
+  List<Chapter> get _upcomingPending {
+    final ordered = _ordered;
+    final start = widget.currentIndex.clamp(0, ordered.length);
+    return [
+      for (var i = start; i < ordered.length; i++)
+        if (!_downloaded.contains(ordered[i].itemId)) ordered[i],
+    ];
+  }
 
   List<AudioDownloadTask> get _mine => [
     for (final task in _downloader.value)
       if (task.bookId == widget.bookId && task.toneId == widget.toneId) task,
   ];
 
-  Future<void> _startDownload() async {
-    final pending = _pending;
+  Future<void> _startDownload([List<Chapter>? chapters]) async {
+    final pending = chapters ?? _pending;
     if (pending.isEmpty) return;
     setState(() {
       _busy = true;
@@ -138,6 +157,18 @@ class _AudioOfflineSectionState extends State<AudioOfflineSection> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _pickChapters() async {
+    final pending = _pending;
+    if (pending.isEmpty) return;
+    final selected = await showChapterMultiSelectSheet(
+      context,
+      chapters: pending,
+      chapterUnit: '章',
+    );
+    if (!mounted || selected == null || selected.isEmpty) return;
+    await _startDownload(selected);
   }
 
   Future<void> _removeAll() async {
@@ -194,6 +225,7 @@ class _AudioOfflineSectionState extends State<AudioOfflineSection> {
       ),
     );
     final pending = _pending;
+    final upcoming = _upcomingPending;
     final downloadedLabel = downloaded == 0
         ? '尚未下载音频'
         : '已下载 $downloaded / $total 章 · ${_formatBytes(_bytes)}';
@@ -237,6 +269,26 @@ class _AudioOfflineSectionState extends State<AudioOfflineSection> {
                 child: Text(
                   pending.isEmpty ? '本音色已全部下载' : '下载剩余 ${pending.length} 章音频',
                 ),
+              ),
+              for (final count in _presetCounts)
+                if (upcoming.length > count)
+                  OutlinedButton(
+                    key: ValueKey('audio_offline_count_$count'),
+                    onPressed: _busy
+                        ? null
+                        : () => unawaited(
+                            _startDownload(
+                              upcoming.take(count).toList(growable: false),
+                            ),
+                          ),
+                    child: Text('下载 $count 章音频'),
+                  ),
+              OutlinedButton(
+                key: const Key('audio_offline_custom'),
+                onPressed: _busy || pending.isEmpty
+                    ? null
+                    : () => unawaited(_pickChapters()),
+                child: const Text('自选章节'),
               ),
               if (tasks.any(
                 (task) =>

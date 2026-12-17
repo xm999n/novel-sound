@@ -5,8 +5,8 @@ import 'backend_transport.dart';
 
 /// Global throttle for backend reads.
 ///
-/// Two protections share one gate, both borrowed from the short-drama
-/// aggregator's request discipline:
+/// Two protections share one gate, both borrowed from the catalog's request
+/// discipline:
 ///
 /// - **Coalescing** — a `GET` while the identical request (method, URL and
 ///   timeout) is already in flight joins that flight instead of stacking a

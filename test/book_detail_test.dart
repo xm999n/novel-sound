@@ -96,20 +96,6 @@ void main() {
     expect(detail.author.id, isEmpty);
   });
 
-  test('keeps the manju author name but drops the manga-namespace id', () {
-    final detail = BookDetail.fromPayload(
-      payload(
-        overrides: {
-          'author': '阅友',
-          'author_id': '1_7687438881070795800',
-          'author_info': null,
-        },
-      ),
-    );
-    expect(detail.author.name, '阅友');
-    expect(detail.author.id, isEmpty);
-  });
-
   test('treats a serializing book as unfinished', () {
     final detail = BookDetail.fromPayload(
       payload(overrides: {'creation_status': '1'}),

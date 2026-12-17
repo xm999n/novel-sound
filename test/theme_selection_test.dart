@@ -59,58 +59,53 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(360, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       for (final floating in [false, true]) {
-        for (final showDrama in [false, true]) {
-          final selections = <int>[];
-          final package = _presentationPackage(
-            ThemePresentation(
-              dock: ThemeDockSpec(floating: floating, bottomInset: 40),
-            ),
-          );
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.createTheme(Brightness.light, package: package),
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  viewPadding: const EdgeInsets.only(bottom: 24),
-                ),
-                child: child!,
+        final selections = <int>[];
+        final package = _presentationPackage(
+          ThemePresentation(
+            dock: ThemeDockSpec(floating: floating, bottomInset: 40),
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.createTheme(Brightness.light, package: package),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: const EdgeInsets.only(bottom: 24),
+                viewPadding: const EdgeInsets.only(bottom: 24),
               ),
-              home: Scaffold(
-                body: const SizedBox.expand(key: ValueKey('dock-page-body')),
-                bottomNavigationBar: ShellDock(
-                  selectedIndex: 2,
-                  onSelected: selections.add,
-                  showDrama: showDrama,
-                  overVideo: false,
-                  staticMaterial: true,
-                ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: const SizedBox.expand(key: ValueKey('dock-page-body')),
+              bottomNavigationBar: ShellDock(
+                selectedIndex: 1,
+                onSelected: selections.add,
+                staticMaterial: true,
               ),
             ),
-          );
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ThemePackageDock), findsOneWidget);
+        final dock = tester.getRect(find.byType(ThemePackageDock));
+        final body = tester.getRect(
+          find.byKey(const ValueKey('dock-page-body')),
+        );
+        expect(dock.height, lessThan(160));
+        expect(dock.bottom, 640);
+        expect(body.height, greaterThan(480));
+        expect(body.bottom, dock.top);
+        expect(
+          tester.widget<Text>(find.text('书架')).style?.fontWeight,
+          FontWeight.w700,
+        );
+        final labels = ['首页', '书架', '我的'];
+        for (final label in labels) {
+          await tester.tap(find.text(label));
           await tester.pumpAndSettle();
-          expect(find.byType(ThemePackageDock), findsOneWidget);
-          final dock = tester.getRect(find.byType(ThemePackageDock));
-          final body = tester.getRect(
-            find.byKey(const ValueKey('dock-page-body')),
-          );
-          expect(dock.height, lessThan(160));
-          expect(dock.bottom, 640);
-          expect(body.height, greaterThan(480));
-          expect(body.bottom, dock.top);
-          expect(find.text('短剧'), showDrama ? findsOneWidget : findsNothing);
-          expect(
-            tester.widget<Text>(find.text('书架')).style?.fontWeight,
-            FontWeight.w700,
-          );
-          final labels = ['首页', if (showDrama) '短剧', '书架', '我的'];
-          for (final label in labels) {
-            await tester.tap(find.text(label));
-            await tester.pumpAndSettle();
-          }
-          expect(selections, showDrama ? [0, 1, 2, 3] : [0, 2, 3]);
-          expect(tester.takeException(), isNull);
         }
+        expect(selections, [0, 1, 2]);
+        expect(tester.takeException(), isNull);
       }
     },
   );
@@ -131,8 +126,6 @@ void main() {
           bottomNavigationBar: ShellDock(
             selectedIndex: 0,
             onSelected: (_) {},
-            showDrama: true,
-            overVideo: false,
             staticMaterial: true,
           ),
         ),
@@ -141,8 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.movie_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.video_library_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.library_books_rounded), findsOneWidget);
     expect(find.byIcon(Icons.person_rounded), findsOneWidget);
     expect(find.byIcon(Icons.home_outlined), findsNothing);
     expect(tester.takeException(), isNull);
@@ -171,8 +163,6 @@ void main() {
               bottomNavigationBar: ShellDock(
                 selectedIndex: 0,
                 onSelected: (_) {},
-                showDrama: true,
-                overVideo: false,
                 staticMaterial: true,
               ),
             ),
@@ -182,7 +172,7 @@ void main() {
         final plate = find.byKey(const ValueKey('theme-package-dock'));
         bounds.add(tester.getRect(plate));
         alpha.add(tester.widget<Material>(plate).color!.a);
-        for (final label in ['首页', '短剧', '书架', '我的']) {
+        for (final label in ['首页', '书架', '我的']) {
           final text = find.text(label);
           final richText = tester.widget<RichText>(
             find.descendant(of: text, matching: find.byType(RichText)),
@@ -249,7 +239,6 @@ void main() {
                     bottomNavigationBar: ShellDock(
                       selectedIndex: 0,
                       onSelected: (_) {},
-                      overVideo: false,
                       staticMaterial: true,
                     ),
                   );

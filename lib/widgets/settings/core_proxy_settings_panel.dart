@@ -155,7 +155,7 @@ class _CoreProxySettingsPanelState extends State<CoreProxySettingsPanel> {
                 : _loadFailed
                 ? '配置读取失败，重新保存后生效'
                 : _enabled
-                ? 'Rust 核心 API、加密媒体分段和视频下载统一走代理'
+                ? 'Rust 核心 API 和加密媒体分段统一走代理'
                 : isLinuxDesktop
                 ? '默认连接保留系统路由与环境代理'
                 : '默认直连，忽略系统代理与代理环境变量',

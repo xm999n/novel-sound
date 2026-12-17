@@ -10,17 +10,16 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
 
   ShelfTabScope _scopeForTab(int tab) => switch (tab) {
     1 => ShelfTabScope.history,
-    2 => ShelfTabScope.collection,
     _ => ShelfTabScope.shelf,
   };
 
   /// 当前 tab 持久化的分类原值；只给分类弹层的选中态用。
   String get _rawCategory => ShelfViewStore.instance.categoryOf(_scope);
 
-  /// 当前 tab 实际参与过滤的分类。分组未就绪时 [ShelfGroupStore.resolveCategory]
+  /// 书架 / 历史 tab 实际参与过滤的分类。分组未就绪时 [ShelfGroupStore.resolveCategory]
   /// 返回 null：此时必须降级成「全部」，否则持久化的组 id 在
   /// [ShelfGroupStore.matchesKey] 里永远匹配不到（未就绪时 `groupOfKey` 恒为
-  /// `_unfiled`），书架 / 收藏 / 历史会整页为空（design D-M4）。
+  /// `_unfiled`），书架 / 历史会整页为空（design D-M4）。
   String get _category => _categoryForTab(_tab);
 
   String _categoryForTab(int tab) =>
@@ -106,7 +105,7 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
   }
 
   List<_ShelfEntry> get _selectedShelfEntries {
-    final source = _tab == 2 ? _collection : _shelf;
+    final source = _shelf;
     return [
       for (final entry in source)
         if (_selected.contains(entry.selectionKey)) entry,
@@ -270,7 +269,6 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
     final counts = <String, int>{};
     var unfiledCount = 0;
     for (final entry in _shelf) {
-      if (!DramaFeaturePreferences.allowsKind(entry.item.kind)) continue;
       final group = store.groupOfKey(entry.contentKey);
       if (group == ShelfCategory.unfiled) {
         unfiledCount++;
@@ -278,9 +276,7 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
         counts[group] = (counts[group] ?? 0) + 1;
       }
     }
-    final total = _shelf
-        .where((e) => DramaFeaturePreferences.allowsKind(e.item.kind))
-        .length;
+    final total = _shelf.length;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: ShelfGroupStrip(
@@ -423,7 +419,6 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
     await _persist(() => view.setFilter(ShelfReadingFilter.all));
     await _persist(() => view.setSource(ShelfSourceFilter.all));
     await _persist(() => view.setCategoryOf(_scope, ShelfCategory.all));
-    if (mounted && _tab == 2) setState(() => _collectionFilter = null);
     if (mounted && _tab == 0 && _shelfKindFilter != null) {
       setState(() => _shelfKindFilter = null);
     }
@@ -871,12 +866,12 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
 
   List<_ShelfEntry> _entriesForScope(ShelfTabScope scope) => switch (scope) {
     ShelfTabScope.history => _browseHistory,
-    ShelfTabScope.collection => _collection,
+    ShelfTabScope.collection => _shelf,
     ShelfTabScope.shelf => _shelf,
   };
 
-  /// 当前 tab 的可见条目：历史只按分类过滤、保持时间倒序；书架与收藏走
-  /// 同一套排序 / 阅读状态 / 来源 / 分类投影（收藏先按 video/manju 过滤）。
+  /// 当前 tab 的可见条目：历史只按分类过滤、保持时间倒序；书架走
+  /// 排序 / 阅读状态 / 来源 / 分类投影。
   List<_ShelfEntry> get _visibleEntries => _visibleEntriesForTab(_tab);
 
   /// 邻页预览只读取目标 tab 的投影，不提前切换当前索引或触发副作用。
@@ -893,37 +888,16 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
       case 1:
         return [
           for (final entry in _browseHistory)
-            if (DramaFeaturePreferences.allowsKind(entry.item.kind) &&
-                store.matchesKey(entry.contentKey, entry.author, category))
+            if (store.matchesKey(entry.contentKey, entry.author, category))
               entry,
         ];
-      case 2:
-        final rows = [
-          for (final entry in _collection)
-            if (_collectionFilter == null || entry.kind == _collectionFilter)
-              entry,
-        ];
-        return ShelfProjection.apply(
-          rows,
-          sort: view.sort,
-          reading: view.filter,
-          source: view.source,
-          category: category,
-          facts: facts,
-          categories: store,
-          searchQuery: _shelfSearchQuery,
-          groupNameOf: _groupNameForKey,
-        );
       default:
         return ShelfProjection.apply(
-          _shelfKindFilter == null && DramaFeaturePreferences.visible
+          _shelfKindFilter == null
               ? _shelf
               : [
                   for (final entry in _shelf)
-                    if (DramaFeaturePreferences.allowsKind(entry.item.kind) &&
-                        (_shelfKindFilter == null ||
-                            entry.item.kind == _shelfKindFilter))
-                      entry,
+                    if (entry.item.kind == _shelfKindFilter) entry,
                 ],
           sort: view.sort,
           reading: view.filter,
@@ -996,7 +970,6 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
   }
 
   void _tap(_ShelfEntry entry) {
-    if (!DramaFeaturePreferences.allowsKind(entry.item.kind)) return;
     if (_editing) {
       _toggleSelected(entry);
     } else {
@@ -1052,15 +1025,14 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
     }
   }
 
-  /// 书架 / 收藏 tab 的「移出书架」：只把条目移出本地收藏库，阅读
+  /// 书架 tab 的「移出书架」：只把条目移出本地收藏库，阅读
   /// 历史保留。
   ///
   /// 决策：可逆操作勿扰——移出书架有 4s 撤销窗口，直接执行，不再弹确认
   /// 对话框（原对话框的「阅读记录会保留」说明挪进 SnackBar 语义里）。
   Future<void> _removeFromShelf() async {
-    final fromCollection = _tab == 2;
     final selected = [
-      for (final entry in fromCollection ? _collection : _shelf)
+      for (final entry in _shelf)
         if (_selected.contains(entry.selectionKey)) entry,
     ];
     if (selected.isEmpty) return;
@@ -1076,17 +1048,10 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
     // screen until the disk round trip finishes reads as a dead button.
     _exitEdit();
     setState(() {
-      if (fromCollection) {
-        _collection = [
-          for (final entry in _collection)
-            if (!removed.contains(entry.selectionKey)) entry,
-        ];
-      } else {
-        _shelf = [
-          for (final entry in _shelf)
-            if (!removed.contains(entry.selectionKey)) entry,
-        ];
-      }
+      _shelf = [
+        for (final entry in _shelf)
+          if (!removed.contains(entry.selectionKey)) entry,
+      ];
     });
     try {
       await ShelfStore.instance.removeKeys(keys);
@@ -1117,7 +1082,7 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '已移出 ${selected.length} ${fromCollection ? '部' : '本'}，阅读记录会保留',
+          '已移出 ${selected.length} 本，阅读记录会保留',
         ),
         duration: const Duration(seconds: 4),
         // 带 action 的 SnackBar 默认 persist，duration 不生效，撤销条会挂在根
@@ -1147,7 +1112,7 @@ mixin _LibraryPageActions on _LibraryPageStateBase {
   }
 
   /// 浏览历史 tab 的「删除」：按选中条目单条删除
-  /// （[LibraryStore.removeHistoryEntries]，短剧页已在用的同一 API）。
+  /// （[LibraryStore.removeHistoryEntries]）。
   ///
   /// 决策：不可逆操作必拦——历史删除没有撤销窗口，保留确认（上游果冻
   /// 确认，只有显式确认才返回 true）。

@@ -253,7 +253,7 @@ class AudioPreferences {
   }
 
   /// 变速引擎在**新建播放器**时生效：Media3 的 audio sink 在 build 时就
-  /// 定型了，和「视频解码器」一样需要重新进入听书页。
+  /// 定型了，需要重新进入听书页。
   Future<void> setRateEngine(AudioRateEngine value) async {
     rateEngine.value = value;
     try {
@@ -267,8 +267,7 @@ class AudioPreferences {
 
 /// 听书变速引擎的进程内缓存。
 ///
-/// `NativePlayer.create` 在起播关键路径上，不能 `await` 读盘（理由见
-/// `DecoderPreferenceCache`）。[AudioPreferences.rateEngine] 是同一个值
+/// `NativePlayer.create` 在起播关键路径上，不能 `await` 读盘
 /// 的唯一来源，这里只是在没有初始化偏好时给 create 一个安全默认值。
 class AudioRateEngineCache {
   AudioRateEngineCache._();

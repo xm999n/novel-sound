@@ -42,7 +42,7 @@ String desktopCoreLibraryPath() {
 ///
 /// iOS 上 Rust 核心是静态库(`-force_load` 链进主二进制,见
 /// `ios/Flutter/Debug.xcconfig`),`desktopCoreLibraryPath()` 返回的 `.dll`
-/// 路径必然打不开,短剧/听书这类 `encrypt_info` 媒体会在
+/// 路径必然打不开,听书这类 `encrypt_info` 媒体会在
 /// [DesktopMedia.open] 直接抛错。这里改走进程自身导出符号
 /// (`-Wl,-export_dynamic` + `DEAD_CODE_STRIPPING=NO` 保证存在),与
 /// `rust_bootstrap_io.dart` 的 FRB 初始化走同一条路。
@@ -67,7 +67,7 @@ class DesktopMediaException implements Exception {
   final int? httpStatus;
 
   /// The Media3 `PlaybackException` code with the same meaning, so desktop
-  /// failures reach the same [PlaybackIssue] texts as Android ones.
+  /// failures share the same error-code semantics as Android ones.
   int? get errorCode => switch (kind) {
     'connect' => 2001, // IO_NETWORK_CONNECTION_FAILED
     'timeout' => 2002, // IO_NETWORK_CONNECTION_TIMEOUT
